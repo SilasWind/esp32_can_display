@@ -4,11 +4,20 @@
 #include <TFT_eSPI.h>
 #include "can_parser.h"
 
+// Backlight pin
+#define TFT_LED_PIN 27
+
 class DisplayManager {
 private:
     TFT_eSPI tft;
     int currentScreen;
     const int NUM_SCREENS = 3;
+    
+    // Backlight control
+    int brightness;  // 0-255
+    const int PWM_CHANNEL = 0;
+    const int PWM_FREQ = 5000;
+    const int PWM_RESOLUTION = 8;  // 8-bit (0-255)
     
     // Last displayed values (to avoid unnecessary redraws)
     float last_speed;
@@ -30,6 +39,12 @@ public:
     void nextScreen();
     void previousScreen();
     int getCurrentScreen() { return currentScreen; }
+    
+    // Backlight control
+    void setBrightness(int level);  // 0-100 (percentage)
+    int getBrightness() { return (brightness * 100) / 255; }
+    void backlightOn();
+    void backlightOff();
 };
 
 #endif

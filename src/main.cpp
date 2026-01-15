@@ -6,33 +6,42 @@
 CANParser canParser;
 DisplayManager display;
 
-// Button pins (for screen switching - adjust to your wiring)
+// Button pins (adjust to your wiring)
 #define BUTTON_NEXT 34
 #define BUTTON_PREV 35
 #define BUTTON_RESET 36
+#define BUTTON_BRIGHTNESS_UP 39    // New button for brightness
+#define BUTTON_BRIGHTNESS_DOWN 32  // New button for brightness
 
 // Button debouncing
 unsigned long lastButtonPress = 0;
 const unsigned long DEBOUNCE_DELAY = 200;
+
+// Long press detection for trip reset
+unsigned long resetButtonPressTime = 0;
+const unsigned long LONG_PRESS_TIME = 2000;  // 2 seconds
 
 void setup() {
     Serial.begin(115200);
     Serial.println("\n\n=== Golf V CAN Display ===");
     
     // Initialize button pins
-    // pinMode(BUTTON_NEXT, INPUT_PULLUP);
-    // pinMode(BUTTON_PREV, INPUT_PULLUP);
-    // pinMode(BUTTON_RESET, INPUT_PULLUP);
+    pinMode(BUTTON_NEXT, INPUT_PULLUP);
+    pinMode(BUTTON_PREV, INPUT_PULLUP);
+    pinMode(BUTTON_RESET, INPUT_PULLUP);
+    pinMode(BUTTON_BRIGHTNESS_UP, INPUT_PULLUP);
+    pinMode(BUTTON_BRIGHTNESS_DOWN, INPUT_PULLUP);
     
-    // Initialize display
-    // Serial.println("Initializing display...");
-    // display.begin();
+    // Initialize display (backlight turns on automatically at 100%)
+    Serial.println("Initializing display...");
+    display.begin();
     
     // Initialize CAN
     Serial.println("Initializing CAN...");
     canParser.begin();
     
     Serial.println("Setup complete!");
+    Serial.println("Backlight: 100% (default)");
 }
 
 void loop() {
@@ -41,37 +50,59 @@ void loop() {
     
     // Get latest data
     VehicleData data = canParser.getData();
-
-    Serial.printf("Speed: %.2f km/h, RPM: %.0f, InstCons: %.2f l/100km, Coolant: %.1f C, AvgCons: %.2f l/100km\n",
-                  data.speed, data.rpm, data.instant_consumption, data.coolant_temp, data.average_consumption);
     
     // Update display
-    // display.update(data);
+    display.update(data);
     
     // Handle buttons
-    // unsigned long now = millis();
-    // if (now - lastButtonPress > DEBOUNCE_DELAY) {
-        
-    //     // Next screen button
-    //     if (digitalRead(BUTTON_NEXT) == LOW) {
-    //         display.nextScreen();
-    //         lastButtonPress = now;
-    //         Serial.printf("Screen: %d\n", display.getCurrentScreen());
-    //     }
-        
-    //     // Previous screen button
-    //     if (digitalRead(BUTTON_PREV) == LOW) {
-    //         display.previousScreen();
-    //         lastButtonPress = now;
-    //         Serial.printf("Screen: %d\n", display.getCurrentScreen());
-    //     }
-        
-    //     // Reset trip button
-    //     if (digitalRead(BUTTON_RESET) == LOW) {
-    //         canParser.resetTrip();
-    //         lastButtonPress = now;
-    //     }
-    // }
+    unsigned long now = millis();
+    
+    // Next screen button (short press)
+    if (digitalRead(BUTTON_NEXT) == LOW && now - lastButtonPress > DEBOUNCE_DELAY) {
+        display.nextScreen();
+        lastButtonPress = now;
+        Serial.printf("Screen: %d\n", display.getCurrentScreen());
+    }
+    
+    // Previous screen button (short press)
+    if (digitalRead(BUTTON_PREV) == LOW && now - lastButtonPress > DEBOUNCE_DELAY) {
+        display.previousScreen();
+        lastButtonPress = now;
+        Serial.printf("Screen: %d\n", display.getCurrentScreen());
+    }
+    
+    // Reset trip button (long press - 2 seconds)
+    if (digitalRead(BUTTON_RESET) == LOW) {
+        if (resetButtonPressTime == 0) {
+            resetButtonPressTime = now;
+        }
+        else if (now - resetButtonPressTime > LONG_PRESS_TIME) {
+            canParser.resetTrip();
+            resetButtonPressTime = 0;
+            Serial.println("Trip reset!");
+        }
+    }
+    else {
+        resetButtonPressTime = 0;
+    }
+    
+    // Brightness up button
+    if (digitalRead(BUTTON_BRIGHTNESS_UP) == LOW && now - lastButtonPress > DEBOUNCE_DELAY) {
+        int currentBrightness = display.getBrightness();
+        int newBrightness = currentBrightness + 10;
+        if (newBrightness > 100) newBrightness = 100;
+        display.setBrightness(newBrightness);
+        lastButtonPress = now;
+    }
+    
+    // Brightness down button
+    if (digitalRead(BUTTON_BRIGHTNESS_DOWN) == LOW && now - lastButtonPress > DEBOUNCE_DELAY) {
+        int currentBrightness = display.getBrightness();
+        int newBrightness = currentBrightness - 10;
+        if (newBrightness < 10) newBrightness = 10;  // Minimum 10% so screen doesn't go completely dark
+        display.setBrightness(newBrightness);
+        lastButtonPress = now;
+    }
     
     // Small delay to prevent overwhelming the display
     delay(100);

@@ -2,6 +2,7 @@
 
 DisplayManager::DisplayManager() : tft(TFT_eSPI()) {
     currentScreen = 0;
+    brightness = 255;  // Default to 100%
     last_speed = -999;
     last_rpm = -999;
     last_instant_cons = -999;
@@ -11,8 +12,16 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()) {
 }
 
 void DisplayManager::begin() {
+    // Initialize backlight PWM
+    ledcSetup(PWM_CHANNEL, PWM_FREQ, PWM_RESOLUTION);
+    ledcAttachPin(TFT_LED_PIN, PWM_CHANNEL);
+    ledcWrite(PWM_CHANNEL, brightness);  // Turn on at 100%
+    
+    Serial.println("✓ Backlight initialized");
+    
+    // Initialize display
     tft.init();
-    tft.setRotation(1);  // Landscape mode (320x480 becomes 480x320)
+    tft.setRotation(1);  // Landscape mode
     tft.fillScreen(TFT_BLACK);
     
     // Welcome screen
@@ -29,6 +38,28 @@ void DisplayManager::begin() {
     // Draw initial screen
     tft.fillScreen(TFT_BLACK);
     drawStaticElements();
+    
+    Serial.println("✓ Display initialized");
+}
+
+void DisplayManager::setBrightness(int level) {
+    // level is 0-100 (percentage)
+    if (level < 0) level = 0;
+    if (level > 100) level = 100;
+    
+    brightness = (level * 255) / 100;
+    ledcWrite(PWM_CHANNEL, brightness);
+    
+    Serial.printf("Brightness set to %d%% (%d/255)\n", level, brightness);
+}
+
+void DisplayManager::backlightOn() {
+    setBrightness(100);
+}
+
+void DisplayManager::backlightOff() {
+    ledcWrite(PWM_CHANNEL, 0);
+    Serial.println("Backlight off");
 }
 
 void DisplayManager::update(VehicleData &data) {
@@ -240,6 +271,10 @@ void DisplayManager::drawScreen2(VehicleData &data) {
     tft.setTextSize(2);
     tft.setCursor(10, 240);
     tft.printf("Instant: %5.1f l/100km", data.instant_consumption);
+    
+    // Show current brightness
+    tft.setCursor(10, 280);
+    tft.printf("Brightness: %d%%", getBrightness());
 }
 
 void DisplayManager::nextScreen() {
