@@ -1,36 +1,19 @@
 #include <Arduino.h>
 #include "can_parser.h"
 #include "display_manager.h"
+#include "button_manager.h"
 
 // Create objects
 CANParser canParser;
 DisplayManager display;
-
-// Button pins (adjust to your wiring)
-#define BUTTON_NEXT 34
-#define BUTTON_PREV 35
-#define BUTTON_RESET 36
-#define BUTTON_BRIGHTNESS_UP 39    // New button for brightness
-#define BUTTON_BRIGHTNESS_DOWN 32  // New button for brightness
-
-// Button debouncing
-unsigned long lastButtonPress = 0;
-const unsigned long DEBOUNCE_DELAY = 200;
-
-// Long press detection for trip reset
-unsigned long resetButtonPressTime = 0;
-const unsigned long LONG_PRESS_TIME = 2000;  // 2 seconds
+ButtonManager buttons;
 
 void setup() {
     Serial.begin(115200);
     Serial.println("\n\n=== Golf V CAN Display ===");
     
-    // Initialize button pins
-    pinMode(BUTTON_NEXT, INPUT_PULLUP);
-    pinMode(BUTTON_PREV, INPUT_PULLUP);
-    pinMode(BUTTON_RESET, INPUT_PULLUP);
-    pinMode(BUTTON_BRIGHTNESS_UP, INPUT_PULLUP);
-    pinMode(BUTTON_BRIGHTNESS_DOWN, INPUT_PULLUP);
+    // Initialize buttons
+    buttons.begin();
     
     // Initialize display (backlight turns on automatically at 100%)
     Serial.println("Initializing display...");
@@ -54,54 +37,49 @@ void loop() {
     // Update display
     display.update(data);
     
-    // Handle buttons
-    unsigned long now = millis();
+    // Update button states
+    buttons.update();
     
-    // Next screen button (short press)
-    if (digitalRead(BUTTON_NEXT) == LOW && now - lastButtonPress > DEBOUNCE_DELAY) {
-        display.nextScreen();
-        lastButtonPress = now;
-        Serial.printf("Screen: %d\n", display.getCurrentScreen());
+    // Handle button presses
+    if (buttons.isSwitchScreenPressed()) {
+        // Toggle menu on/off
+        display.toggleMenu();
     }
     
-    // Previous screen button (short press)
-    if (digitalRead(BUTTON_PREV) == LOW && now - lastButtonPress > DEBOUNCE_DELAY) {
-        display.previousScreen();
-        lastButtonPress = now;
-        Serial.printf("Screen: %d\n", display.getCurrentScreen());
-    }
-    
-    // Reset trip button (long press - 2 seconds)
-    if (digitalRead(BUTTON_RESET) == LOW) {
-        if (resetButtonPressTime == 0) {
-            resetButtonPressTime = now;
+    if (display.isMenuActive()) {
+        // Menu navigation mode
+        if (buttons.isMenuUpPressed()) {
+            display.menuUp();
         }
-        else if (now - resetButtonPressTime > LONG_PRESS_TIME) {
-            canParser.resetTrip();
-            resetButtonPressTime = 0;
-            Serial.println("Trip reset!");
+        
+        if (buttons.isMenuDownPressed()) {
+            display.menuDown();
+        }
+        
+        if (buttons.isConfirmPressed()) {
+            display.menuConfirm();
+        }
+    } else {
+        // Normal mode - cycle center data
+        if (buttons.isMenuUpPressed()) {
+            display.cycleCenterDataUp();
+            Serial.println("MENU UP → Next data mode");
+        }
+        
+        if (buttons.isMenuDownPressed()) {
+            display.cycleCenterDataDown();
+            Serial.println("MENU DOWN → Previous data mode");
+        }
+        
+        if (buttons.isConfirmPressed()) {
+            Serial.println("CONFIRM pressed (not assigned in normal mode)");
         }
     }
-    else {
-        resetButtonPressTime = 0;
-    }
     
-    // Brightness up button
-    if (digitalRead(BUTTON_BRIGHTNESS_UP) == LOW && now - lastButtonPress > DEBOUNCE_DELAY) {
-        int currentBrightness = display.getBrightness();
-        int newBrightness = currentBrightness + 10;
-        if (newBrightness > 100) newBrightness = 100;
-        display.setBrightness(newBrightness);
-        lastButtonPress = now;
-    }
-    
-    // Brightness down button
-    if (digitalRead(BUTTON_BRIGHTNESS_DOWN) == LOW && now - lastButtonPress > DEBOUNCE_DELAY) {
-        int currentBrightness = display.getBrightness();
-        int newBrightness = currentBrightness - 10;
-        if (newBrightness < 10) newBrightness = 10;  // Minimum 10% so screen doesn't go completely dark
-        display.setBrightness(newBrightness);
-        lastButtonPress = now;
+    // Future trip reset with long press
+    if (buttons.isConfirmLongPressed()) {
+        canParser.resetTrip();
+        Serial.println("CONFIRM long press → Trip reset!");
     }
     
     // Small delay to prevent overwhelming the display

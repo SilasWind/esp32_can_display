@@ -10,8 +10,27 @@
 class DisplayManager {
 private:
     TFT_eSPI tft;
-    int currentScreen;
-    const int NUM_SCREENS = 3;
+    int centerDataMode;  // Which data to show in center (0=Speed, 1=RPM, 2=Instant, 3=Average, 4=Coolant, 5=DTE)
+    const int NUM_CENTER_MODES = 6;
+    
+    // Menu system
+    bool menuActive;
+    int menuSelection;  // 0=Brightness, 1=Set Time
+    const int NUM_MENU_ITEMS = 2;
+    bool adjustingValue;  // True when adjusting brightness or time
+    int adjustingTimeField;  // 0=hours, 1=minutes
+    int tempHours;  // Temporary storage when setting time
+    int tempMinutes;
+    unsigned long timeSetMillis;  // Offset for time calculation
+    
+    // Menu state tracking (to prevent flickering)
+    int lastMenuSelection;
+    bool lastAdjustingValue;
+    int lastAdjustingTimeField;
+    int lastTempHours;
+    int lastTempMinutes;
+    int lastBrightnessMenu;
+    bool menuNeedsRedraw;
     
     // Backlight control
     int brightness;  // 0-255
@@ -20,31 +39,50 @@ private:
     const int PWM_RESOLUTION = 8;  // 8-bit (0-255)
     
     // Last displayed values (to avoid unnecessary redraws)
-    float last_speed;
-    float last_rpm;
-    float last_instant_cons;
-    float last_avg_cons;
-    float last_coolant_temp;
+    float last_center_value;
+    int last_center_mode;    // Track mode changes separately
     float last_trip_distance;
+    float last_cruise_speed;
+    float last_outside_temp;
+    float last_fuel_level;
+    int last_hours;
+    int last_minutes;
     
+    // Golf 7 MFD layout functions
     void drawStaticElements();
-    void drawScreen0(VehicleData &data);  // Main screen
-    void drawScreen1(VehicleData &data);  // Trip computer
-    void drawScreen2(VehicleData &data);  // Diagnostics
+    void drawTime();
+    void drawCenterData(VehicleData &data);
+    void drawOutsideTemp(VehicleData &data);
+    void drawCruiseControl(VehicleData &data);
+    void drawTripOdometer(VehicleData &data);
+    
+    // Menu functions
+    void drawMenu();
+    void clearScreen();
     
 public:
     DisplayManager();
     void begin();
     void update(VehicleData &data);
-    void nextScreen();
-    void previousScreen();
-    int getCurrentScreen() { return currentScreen; }
+    void cycleCenterDataUp();    // MENU UP button
+    void cycleCenterDataDown();  // MENU DOWN button
+    int getCenterDataMode() { return centerDataMode; }
     
     // Backlight control
     void setBrightness(int level);  // 0-100 (percentage)
     int getBrightness() { return (brightness * 100) / 255; }
     void backlightOn();
     void backlightOff();
+    
+    // Menu control
+    void toggleMenu();  // Enter/exit menu
+    void menuUp();      // Navigate up or increase value
+    void menuDown();    // Navigate down or decrease value
+    void menuConfirm(); // Select item or confirm value
+    bool isMenuActive() { return menuActive; }
+    
+    // Time control
+    void setTime(int hours, int minutes);
 };
 
 #endif
