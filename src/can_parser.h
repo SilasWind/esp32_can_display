@@ -9,7 +9,6 @@
 struct VehicleData
 {
     float speed;               // Geschwindigkeit__Kombi_1_ (km/h)
-    float rpm;                 // Motordrehzahl (RPM)
     float instant_consumption; // MO5_Verbrauch (l/100km, negative = L/h for idle)
     float average_consumption; // Average fuel consumption (l/100km)
     float coolant_temp;        // MO2_Kuehlm_T (°C)
@@ -17,8 +16,6 @@ struct VehicleData
     float trip_distance;       // Trip distance (km)
     uint32_t total_fuel_ul;    // Total fuel in µl
     bool data_valid;           // true if receiving data
-    
-    // New fields
     bool door_driver;          // Fahrertuer_geoeffnet (driver door open)
     bool door_passenger;       // Beifahrertuer_geoeffnet (passenger door open)
     bool door_rear_left;       // Tuer_hinten_links_geoeffnet (rear left door open)
@@ -29,11 +26,17 @@ struct VehicleData
     float outside_temp;        // Aussentemperatur_gefiltert (°C)
     float fuel_level;          // Tankinhalt (liters)
     uint32_t odometer;         // Kilometerstand (km)
-    
+
+    // Warning indicators from Kombi_1 (0x320)
+    bool warning_low_fuel;     // Tankwarnung (bit 23)
+    bool warning_oil_pressure; // Dynamische_Oeldruckwarnung (bit 3)
+    bool warning_coolant;      // Kuehlmittelmangel (bit 4)
+    uint8_t warning_brake;     // Bremsinfo (bits 8-9, 2-bit value)
+
     // Distance to empty calculation
-    float long_term_avg_consumption;  // Long-term average consumption (l/100km)
-    float distance_to_empty;          // Calculated distance to empty (km)
-    int consumption_samples;          // Number of valid samples collected
+    float long_term_avg_consumption; // Long-term average consumption (l/100km)
+    float distance_to_empty;         // Calculated distance to empty (km)
+    int consumption_samples;         // Number of valid samples collected
 };
 
 class CANParser
@@ -53,14 +56,14 @@ private:
     // Parsing functions for DBC signals
     void parseFuelMessage(twai_message_t &msg);        // Motor_5 (0x480)
     void parseSpeedMessage(twai_message_t &msg);       // Kombi_1 (0x320)
-    void parseRPMMessage(twai_message_t &msg);         // Motor_1 (0x280)
     void parseCoolantTempMessage(twai_message_t &msg); // Motor_2 (0x288)
     void parseDoorStatusMessage(twai_message_t &msg);  // BSG_Kombi (0x470)
     void parseOutsideTempMessage(twai_message_t &msg); // Kombi_2 (0x420)
     void parseFuelLevelMessage(twai_message_t &msg);   // Kombi_1 (0x320) - already parsed
+    void parseWarningsMessage(twai_message_t &msg);    // Kombi_1 (0x320) - warnings
     void parseOdometerMessage(twai_message_t &msg);    // Kombi_3 (0x520)
-    
-    void updateDistanceToEmpty();                      // Calculate distance to empty
+
+    void updateDistanceToEmpty(); // Calculate distance to empty
 
 public:
     CANParser();

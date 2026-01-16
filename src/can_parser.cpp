@@ -5,15 +5,15 @@
 #define CAN_RX_PIN GPIO_NUM_5
 
 // Message IDs (hex)
-#define MOTOR_5_ID 0x480      // 1152 decimal, Motor_5: Fuel consumption, overflow, etc.
-#define KOMBI_1_ID 0x320      // 800 decimal, Kombi_1: Speed, fuel level
-#define MOTOR_1_ID 0x280      // 640 decimal, Motor_1: RPM
-#define MOTOR_2_ID 0x288      // 648 decimal, Motor_2: Coolant temp, cruise control
-#define BSG_KOMBI_ID 0x470    // 1136 decimal, BSG_Kombi: Door status
-#define KOMBI_2_ID 0x420      // 1056 decimal, Kombi_2: Outside temperature
-#define KOMBI_3_ID 0x520      // 1312 decimal, Kombi_3: Odometer
+#define MOTOR_5_ID 0x480   // 1152 decimal, Motor_5: Fuel consumption, overflow, etc.
+#define KOMBI_1_ID 0x320   // 800 decimal, Kombi_1: Speed, fuel level
+#define MOTOR_2_ID 0x288   // 648 decimal, Motor_2: Coolant temp, cruise control
+#define BSG_KOMBI_ID 0x470 // 1136 decimal, BSG_Kombi: Door status
+#define KOMBI_2_ID 0x420   // 1056 decimal, Kombi_2: Outside temperature
+#define KOMBI_3_ID 0x520   // 1312 decimal, Kombi_3: Odometer
 
-CANParser::CANParser() {
+CANParser::CANParser()
+{
     data = {0};
     data.data_valid = false;
     data.door_driver = false;
@@ -26,9 +26,9 @@ CANParser::CANParser() {
     data.outside_temp = 0;
     data.fuel_level = 0;
     data.odometer = 0;
-    
+
     // Distance to empty tracking
-    data.long_term_avg_consumption = 6.7;  // Start with assumed average
+    data.long_term_avg_consumption = 6.7; // Start with assumed average
     data.distance_to_empty = 0;
     data.consumption_samples = 0;
     last_fuel_counter = 0;
@@ -38,86 +38,96 @@ CANParser::CANParser() {
     last_trip_update = 0;
 }
 
-void CANParser::begin() {
+void CANParser::begin()
+{
     // Configure CAN timing for 500kbps
     twai_general_config_t g_config = TWAI_GENERAL_CONFIG_DEFAULT(
-        CAN_TX_PIN, 
-        CAN_RX_PIN, 
-        TWAI_MODE_NORMAL
-    );
-    
+        CAN_TX_PIN,
+        CAN_RX_PIN,
+        TWAI_MODE_NORMAL);
+
     twai_timing_config_t t_config = TWAI_TIMING_CONFIG_500KBITS();
     twai_filter_config_t f_config = TWAI_FILTER_CONFIG_ACCEPT_ALL();
-    
+
     // Install TWAI driver
-    if (twai_driver_install(&g_config, &t_config, &f_config) == ESP_OK) {
+    if (twai_driver_install(&g_config, &t_config, &f_config) == ESP_OK)
+    {
         Serial.println("✓ CAN driver installed");
-    } else {
+    }
+    else
+    {
         Serial.println("✗ Failed to install CAN driver");
         return;
     }
-    
+
     // Start TWAI driver
-    if (twai_start() == ESP_OK) {
+    if (twai_start() == ESP_OK)
+    {
         Serial.println("✓ CAN started");
-    } else {
+    }
+    else
+    {
         Serial.println("✗ Failed to start CAN");
     }
 }
 
-void CANParser::update() {
+void CANParser::update()
+{
     twai_message_t message;
-    
+
     // Read all available messages
-    while (twai_receive(&message, pdMS_TO_TICKS(0)) == ESP_OK) {
+    while (twai_receive(&message, pdMS_TO_TICKS(0)) == ESP_OK)
+    {
         data.data_valid = true;
-        
-        switch(message.identifier) {
-            case MOTOR_5_ID:  // Motor_5 (0x480): Fuel consumption, overflow
-                parseFuelMessage(message);
-                break;
-            case KOMBI_1_ID:  // Kombi_1 (0x320): Speed, fuel level
-                parseSpeedMessage(message);
-                parseFuelLevelMessage(message);
-                break;
-            case MOTOR_1_ID:  // Motor_1 (0x280): RPM
-                parseRPMMessage(message);
-                break;
-            case MOTOR_2_ID:  // Motor_2 (0x288): Coolant temp, cruise control
-                parseCoolantTempMessage(message);
-                break;
-            case BSG_KOMBI_ID:  // BSG_Kombi (0x470): Door status
-                parseDoorStatusMessage(message);
-                break;
-            case KOMBI_2_ID:  // Kombi_2 (0x420): Outside temperature
-                parseOutsideTempMessage(message);
-                break;
-            case KOMBI_3_ID:  // Kombi_3 (0x520): Odometer
-                parseOdometerMessage(message);
-                break;
+
+        switch (message.identifier)
+        {
+        case MOTOR_5_ID: // Motor_5 (0x480): Fuel consumption, overflow
+            parseFuelMessage(message);
+            break;
+        case KOMBI_1_ID: // Kombi_1 (0x320): Speed, fuel level, warnings
+            parseSpeedMessage(message);
+            parseFuelLevelMessage(message);
+            parseWarningsMessage(message);
+            break;
+        case MOTOR_2_ID: // Motor_2 (0x288): Coolant temp, cruise control
+            parseCoolantTempMessage(message);
+            break;
+        case BSG_KOMBI_ID: // BSG_Kombi (0x470): Door status
+            parseDoorStatusMessage(message);
+            break;
+        case KOMBI_2_ID: // Kombi_2 (0x420): Outside temperature
+            parseOutsideTempMessage(message);
+            break;
+        case KOMBI_3_ID: // Kombi_3 (0x520): Odometer
+            parseOdometerMessage(message);
+            break;
         }
     }
-    
+
     // Update trip distance
     unsigned long now = millis();
-    if (last_trip_update > 0 && data.speed > 0) {
+    if (last_trip_update > 0 && data.speed > 0)
+    {
         float elapsed_sec = (now - last_trip_update) / 1000.0;
         float distance_km = (data.speed / 3600.0) * elapsed_sec;
         data.trip_distance += distance_km;
     }
     last_trip_update = now;
-    
+
     // Calculate average consumption
-    if (data.trip_distance >= 0.01) {
+    if (data.trip_distance >= 0.01)
+    {
         float fuel_liters = data.total_fuel_ul / 1000000.0;
         data.average_consumption = (fuel_liters / data.trip_distance) * 100.0;
     }
-    
+
     // Update calculated fields
     updateDistanceToEmpty();
 }
 
-void CANParser::parseFuelMessage(twai_message_t &msg) {
+void CANParser::parseFuelMessage(twai_message_t &msg)
+{
     // Motor_5 (0x480) signals from vw_pq.dbc:
     // MO5_Verbrauch: Fuel consumption counter (15-bit, µl), bits 16-30
     // MO5_UeberlVerb: Consumption counter overflow, bit 31
@@ -126,18 +136,22 @@ void CANParser::parseFuelMessage(twai_message_t &msg) {
 
     unsigned long now = micros();
 
-    if (!first_fuel_message && last_fuel_time > 0) {
+    if (!first_fuel_message && last_fuel_time > 0)
+    {
         uint32_t fuel_diff_ul = 0;
 
         // Handle overflow (MO5_UeberlVerb)
-        if (overflow_flag && !last_overflow_flag) {
+        if (overflow_flag && !last_overflow_flag)
+        {
             fuel_diff_ul = (32768 - last_fuel_counter) + fuel_counter;
             Serial.println("⚠ Fuel counter overflow (MO5_UeberlVerb)");
         }
-        else if (fuel_counter >= last_fuel_counter) {
+        else if (fuel_counter >= last_fuel_counter)
+        {
             fuel_diff_ul = fuel_counter - last_fuel_counter;
         }
-        else {
+        else
+        {
             Serial.println("⚠ Counter decreased unexpectedly (MO5_Verbrauch)");
             fuel_diff_ul = 0;
         }
@@ -148,25 +162,30 @@ void CANParser::parseFuelMessage(twai_message_t &msg) {
         // Calculate instantaneous consumption (l/100km or negative L/h for idle)
         float time_diff_sec = (now - last_fuel_time) / 1000000.0;
 
-        if (time_diff_sec > 0) {
-            if (data.speed >= 1.0) {
+        if (time_diff_sec > 0)
+        {
+            if (data.speed >= 1.0)
+            {
                 float l_per_sec = (fuel_diff_ul / 1000000.0) / time_diff_sec;
                 float l_per_hour = l_per_sec * 3600.0;
                 data.instant_consumption = (l_per_hour / data.speed) * 100.0;
 
                 // Sanity check
-                if (data.instant_consumption > 99.9 || data.instant_consumption < 0) {
+                if (data.instant_consumption > 99.9 || data.instant_consumption < 0)
+                {
                     data.instant_consumption = 0.0;
                 }
             }
-            else if (data.speed < 1.0 && fuel_diff_ul > 0) {
+            else if (data.speed < 1.0 && fuel_diff_ul > 0)
+            {
                 // Idling - L/h (negative to indicate idle)
                 float l_per_sec = (fuel_diff_ul / 1000000.0) / time_diff_sec;
                 data.instant_consumption = -(l_per_sec * 3600.0);
             }
         }
     }
-    else {
+    else
+    {
         first_fuel_message = false;
     }
 
@@ -175,32 +194,28 @@ void CANParser::parseFuelMessage(twai_message_t &msg) {
     last_fuel_time = now;
 }
 
-void CANParser::parseSpeedMessage(twai_message_t &msg) {
+void CANParser::parseSpeedMessage(twai_message_t &msg)
+{
     // Kombi_1 (0x320) signals from vw_pq.dbc:
     // Geschwindigkeit__Kombi_1_: bits 25-39 (15-bit), scale 0.01
     uint16_t raw_speed = ((msg.data[4] << 7) | (msg.data[3] >> 1)) & 0x7FFF;
     data.speed = raw_speed * 0.01; // km/h
 }
 
-void CANParser::parseRPMMessage(twai_message_t &msg) {
-    // Motor_1 (0x280) signals from vw_pq.dbc:
-    // Motordrehzahl: Engine Speed, bits 16-31 (16-bit), scale 0.25
-    uint16_t raw_rpm = (msg.data[3] << 8) | msg.data[2];
-    data.rpm = raw_rpm * 0.25; // RPM
-}
-
-void CANParser::parseCoolantTempMessage(twai_message_t &msg) {
+void CANParser::parseCoolantTempMessage(twai_message_t &msg)
+{
     // Motor_2 (0x288) signals from vw_pq.dbc:
     // MO2_Kuehlm_T: Engine coolant temperature, byte 1, scale 0.75, offset -48
     uint8_t raw_temp = msg.data[1];
     data.coolant_temp = (raw_temp * 0.75) - 48; // °C
-    
+
     // MO2_GRA_Soll: Cruise control set speed, bits 32-39 (byte 4), scale 1.28
     uint8_t raw_cruise = msg.data[4];
     data.cruise_set_speed = raw_cruise * 1.28; // km/h
 }
 
-void CANParser::resetTrip() {
+void CANParser::resetTrip()
+{
     data.trip_distance = 0;
     data.trip_fuel_used = 0;
     data.average_consumption = 0;
@@ -209,39 +224,59 @@ void CANParser::resetTrip() {
     Serial.println("Trip reset");
 }
 
-void CANParser::parseDoorStatusMessage(twai_message_t &msg) {
+void CANParser::parseDoorStatusMessage(twai_message_t &msg)
+{
     // BSG_Kombi (0x470) signals from vw_pq.dbc:
     // All door signals are single bits in byte 1
-    data.door_driver = (msg.data[1] >> 0) & 0x01;      // bit 8: Fahrertuer_geoeffnet
-    data.door_passenger = (msg.data[1] >> 1) & 0x01;   // bit 9: Beifahrertuer_geoeffnet
-    data.door_rear_left = (msg.data[1] >> 2) & 0x01;   // bit 10: Tuer_hinten_links_geoeffnet
-    data.door_rear_right = (msg.data[1] >> 3) & 0x01;  // bit 11: Tuer_hinten_rechts_geoeffnet
-    data.door_hood = (msg.data[1] >> 4) & 0x01;        // bit 12: Motorhaube_geoeffnet
-    data.door_trunk = (msg.data[1] >> 5) & 0x01;       // bit 13: Heckdeckel_geoeffnet
+    data.door_driver = (msg.data[1] >> 0) & 0x01;     // bit 8: Fahrertuer_geoeffnet
+    data.door_passenger = (msg.data[1] >> 1) & 0x01;  // bit 9: Beifahrertuer_geoeffnet
+    data.door_rear_left = (msg.data[1] >> 2) & 0x01;  // bit 10: Tuer_hinten_links_geoeffnet
+    data.door_rear_right = (msg.data[1] >> 3) & 0x01; // bit 11: Tuer_hinten_rechts_geoeffnet
+    data.door_hood = (msg.data[1] >> 4) & 0x01;       // bit 12: Motorhaube_geoeffnet
+    data.door_trunk = (msg.data[1] >> 5) & 0x01;      // bit 13: Heckdeckel_geoeffnet
 }
 
-void CANParser::parseOutsideTempMessage(twai_message_t &msg) {
+void CANParser::parseOutsideTempMessage(twai_message_t &msg)
+{
     // Kombi_2 (0x420) signals from vw_pq.dbc:
     // Aussentemperatur_gefiltert: Filtered outside temperature, byte 1, scale 0.5, offset -50
     uint8_t raw_temp = msg.data[1];
     data.outside_temp = (raw_temp * 0.5) - 50; // °C
 }
 
-void CANParser::parseFuelLevelMessage(twai_message_t &msg) {
+void CANParser::parseFuelLevelMessage(twai_message_t &msg)
+{
     // Kombi_1 (0x320) signals from vw_pq.dbc:
     // Tankinhalt: Fuel level, bits 16-22 (7 bits in byte 2), scale 1
-    uint8_t raw_fuel = msg.data[2] & 0x7F;  // Lower 7 bits
-    data.fuel_level = raw_fuel; // liters
+    uint8_t raw_fuel = msg.data[2] & 0x7F; // Lower 7 bits
+    data.fuel_level = raw_fuel;            // liters
 }
 
-void CANParser::parseOdometerMessage(twai_message_t &msg) {
+void CANParser::parseWarningsMessage(twai_message_t &msg)
+{
+    // Kombi_1 (0x320) warning signals from vw_pq.dbc:
+    // Tankwarnung: bit 23 (byte 2, bit 7)
+    data.warning_low_fuel = (msg.data[2] >> 7) & 0x01;
+
+    // Dynamische_Oeldruckwarnung: bit 3 (byte 0, bit 3)
+    data.warning_oil_pressure = (msg.data[0] >> 3) & 0x01;
+
+    // Kuehlmittelmangel: bit 4 (byte 0, bit 4)
+    data.warning_coolant = (msg.data[0] >> 4) & 0x01;
+
+    // Bremsinfo: bits 8-9 (byte 1, bits 0-1), 2-bit value
+    data.warning_brake = msg.data[1] & 0x03;
+}
+
+void CANParser::parseOdometerMessage(twai_message_t &msg)
+{
     // Kombi_3 (0x520) signals from vw_pq.dbc:
     // Kilometerstand: Odometer, bits 40-59 (20 bits), scale 1
     // Bits 40-59 span bytes 5, 6, and part of byte 7
-    uint32_t raw_odo = ((uint32_t)msg.data[7] << 12) | 
-                       ((uint32_t)msg.data[6] << 4) | 
+    uint32_t raw_odo = ((uint32_t)msg.data[7] << 12) |
+                       ((uint32_t)msg.data[6] << 4) |
                        ((uint32_t)msg.data[5] >> 4);
-    raw_odo &= 0xFFFFF;  // Mask to 20 bits
+    raw_odo &= 0xFFFFF;      // Mask to 20 bits
     data.odometer = raw_odo; // km
 }
 
@@ -249,23 +284,28 @@ void CANParser::updateDistanceToEmpty()
 {
     // Update long-term average consumption with exponential moving average
     // Only use average_consumption when it's valid (> 0 and reasonable)
-    if (data.average_consumption > 0.1 && data.average_consumption < 30.0) {
+    if (data.average_consumption > 0.1 && data.average_consumption < 30.0)
+    {
         // Gradually shift from assumed 6.7 l/100km to actual consumption
         // Use slower smoothing for more stable DTE reading
-        const float alpha = 0.01;  // Very slow update (1% new, 99% old)
-        data.long_term_avg_consumption = (alpha * data.average_consumption) + 
+        const float alpha = 0.01; // Very slow update (1% new, 99% old)
+        data.long_term_avg_consumption = (alpha * data.average_consumption) +
                                          ((1.0 - alpha) * data.long_term_avg_consumption);
-        
-        if (data.consumption_samples < 1000) {
+
+        if (data.consumption_samples < 1000)
+        {
             data.consumption_samples++;
         }
     }
-    
+
     // Calculate distance to empty
     // DTE = (current fuel / consumption per 100km) * 100
-    if (data.fuel_level > 0 && data.long_term_avg_consumption > 0) {
+    if (data.fuel_level > 0 && data.long_term_avg_consumption > 0)
+    {
         data.distance_to_empty = (data.fuel_level / data.long_term_avg_consumption) * 100.0;
-    } else {
+    }
+    else
+    {
         data.distance_to_empty = 0;
     }
 }
