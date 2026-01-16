@@ -1,7 +1,12 @@
 #include "display_manager.h"
-#include "image.h"
 
-DisplayManager::DisplayManager() : tft(TFT_eSPI()) {
+DisplayManager::DisplayManager() : tft(TFT_eSPI()), 
+    centerValuePrint(&tft, TFT_WHITE, TFT_BLACK),
+    timePrint(&tft, TFT_WHITE, TFT_BLACK),
+    cruisePrint(&tft, TFT_WHITE, TFT_BLACK),
+    tripPrint(&tft, TFT_WHITE, TFT_BLACK),
+    menuBrightnessPrint(&tft, TFT_WHITE, TFT_BLACK),
+    menuTimePrint(&tft, TFT_WHITE, TFT_BLACK) {
     centerDataMode = 0;  // Start with Speed
     brightness = 255;    // Default to 100%
     last_center_value = -999;
@@ -119,13 +124,14 @@ void DisplayManager::drawTime() {
     int minutes = (seconds / 60) % 60;
     
     if (hours != last_hours || minutes != last_minutes) {
-        // Clear time area - larger area to ensure no leftovers
-        tft.fillRect(10, 10, 120, 50, TFT_BLACK);
-        
         tft.setFreeFont(&FreeSans12pt7b);
         tft.setTextColor(TFT_WHITE, TFT_BLACK);
         tft.setCursor(20, 45);
-        tft.printf("%02d:%02d", hours, minutes);
+        
+        timePrint.setTextColor(TFT_WHITE, TFT_BLACK);
+        char timeStr[6];
+        sprintf(timeStr, "%02d:%02d", hours, minutes);
+        timePrint.print(timeStr);
         
         last_hours = hours;
         last_minutes = minutes;
@@ -192,25 +198,42 @@ void DisplayManager::drawCenterData(VehicleData &data) {
             tft.drawString(label, 160, 110);  // Centered at x=160 (half of 320)
         }
         
-        // Clear just the value area (not the whole center)
-        if (!modeChanged) {
-            tft.fillRect(10, 150, 300, 130, TFT_BLACK);  // Clear area - doesn't overlap units at y=300
-        }
-        
-        // Draw value (large, center) - using text size 2 for good size without pixelation
-        tft.setFreeFont(&FreeSans24pt7b);
-        tft.setTextSize(2);  // 2x size - good balance
-        tft.setTextColor(TFT_WHITE, TFT_BLACK);  // Always white
+        // Draw value (large, center) - using monospace font to avoid artifacts
+        // Switch to built-in font 8 (monospace) with large text size
+        tft.setFreeFont(NULL);  // Use built-in font
+        tft.setTextFont(8);     // Font 8 - large and monospace
+        tft.setTextSize(1);     // 1x size for emphasis
+        tft.setTextColor(TFT_WHITE, TFT_BLACK);  // White text on black background
         tft.setTextDatum(MC_DATUM);  // Middle-center alignment
         
+        // Prepare value string with center padding to keep text centered and avoid artifacts
+        char tempStr[10];
         char valueStr[10];
         if (centerDataMode == 0 || centerDataMode == 1 || centerDataMode == 5) {
-            sprintf(valueStr, "%.0f", value);  // Speed, RPM, DTE - no decimals
+            // Speed, RPM, DTE - no decimals
+            sprintf(tempStr, "%.0f", value);
+            // Center in 5-character field
+            int len = strlen(tempStr);
+            int totalPad = 5 - len;
+            int leftPad = totalPad / 2;
+            int rightPad = totalPad - leftPad;  // Give extra char to right when odd
+            sprintf(valueStr, "%*s%s%*s", leftPad, "", tempStr, rightPad, "");
         } else {
-            sprintf(valueStr, "%.1f", value);  // Others - 1 decimal
+            // Consumption/temp - 1 decimal
+            sprintf(tempStr, "%.1f", value);
+            // Center in 6-character field
+            int len = strlen(tempStr);
+            int totalPad = 6 - len;
+            int leftPad = totalPad / 2;
+            int rightPad = totalPad - leftPad;  // Give extra char to right when odd
+            sprintf(valueStr, "%*s%s%*s", leftPad, "", tempStr, rightPad, "");
         }
-        tft.drawString(valueStr, 160, 215);  // Centered, positioned to not overlap units
+        
+        // Draw centered value - monospace font with fixed width ensures clean overwriting
+        tft.drawString(valueStr, 160, 215);  // Centered at x=160, y=215
+        
         tft.setTextSize(1);  // Reset to normal size
+        tft.setTextDatum(TL_DATUM);  // Reset datum
         
         // Draw unit (small, below value) - only if mode changed
         if (modeChanged) {
@@ -264,43 +287,26 @@ void DisplayManager::drawCruiseControl(VehicleData &data) {
     float cruise_speed = data.cruise_set_speed;
     
     if (cruise_speed != last_cruise_speed) {
-        tft.fillRect(20, 443, 140, 35, TFT_BLACK);
-        
-        // Draw cruise control icon from image
         int iconX = 20;
-        int iconY = 448;
-        // Use original image size (211x173 is too large, but we'll scale it down)
-        int scaledWidth = 25;
-        int scaledHeight = 20;
-        
-        // Convert RGB888 to RGB565 and draw
-        // For simplicity, we'll just draw the first portion of the image
-        // Note: This is a simple approach - ideally you'd want proper scaling
         uint16_t color = cruise_speed > 0 ? TFT_WHITE : TFT_DARKGREY;
         
-        // Just draw a simple representation for now since the image is RGB888 format
-        // and would need conversion to RGB565
-        // TODO: Convert image to RGB565 format for proper display
-        
-        // For now, draw a simple cruise icon using shapes
+        // Draw cruise control label
         tft.setTextColor(color, TFT_BLACK);
         tft.setFreeFont(&FreeSans12pt7b);
         tft.setCursor(iconX, 470);
-        if (cruise_speed > 0) {
-            tft.print("GRA");
-        } else {
-            tft.print("GRA");
-        }
+        tft.print("GRA");
         
-        // Draw speed value
-        tft.setTextColor(cruise_speed > 0 ? TFT_WHITE : TFT_DARKGREY, TFT_BLACK);
+        // Draw speed value using FlickerFreePrint
         tft.setCursor(iconX + 50, 470);
+        cruisePrint.setTextColor(color, TFT_BLACK);
         
+        char cruiseStr[5];
         if (cruise_speed > 0) {
-            tft.printf("%.0f", cruise_speed);
+            sprintf(cruiseStr, "%3.0f", cruise_speed);  // Fixed width for clean overwrite
         } else {
-            tft.print("---");
+            sprintf(cruiseStr, "---");
         }
+        cruisePrint.print(cruiseStr);
         
         last_cruise_speed = cruise_speed;
     }
@@ -309,15 +315,18 @@ void DisplayManager::drawCruiseControl(VehicleData &data) {
 void DisplayManager::drawTripOdometer(VehicleData &data) {
     // Bottom right: Trip odometer
     if (abs(data.trip_distance - last_trip_distance) > 0.05) {
-        tft.fillRect(180, 445, 130, 25, TFT_BLACK);
         tft.setFreeFont(&FreeSans12pt7b);
         tft.setTextColor(TFT_WHITE, TFT_BLACK);
-        tft.setTextDatum(TR_DATUM);  // Top-right alignment
         
+        // Right-align by formatting with fixed width and positioning cursor to end at x=310
+        // For FreeSans12pt7b, "9999.9 km" is approximately 100 pixels wide
+        // Position cursor at 310 - 100 = 210 to right-align near screen edge (320 pixels wide)
+        tft.setCursor(210, 470);
+        
+        tripPrint.setTextColor(TFT_WHITE, TFT_BLACK);
         char tripStr[20];
-        sprintf(tripStr, "%.1f km", data.trip_distance);
-        tft.drawString(tripStr, 300, 450);  // Right-aligned, moved up more
-        tft.setTextDatum(TL_DATUM);  // Reset to top-left
+        sprintf(tripStr, "%6.1f km", data.trip_distance);  // Fixed width: "9999.9 km"
+        tripPrint.print(tripStr);
         
         last_trip_distance = data.trip_distance;
     }
@@ -530,20 +539,20 @@ void DisplayManager::drawMenu() {
             tft.drawString("Helligkeit", 30, yPos);
         }
         
-        // Update brightness value (clear only the value area)
+        // Update brightness value using FlickerFreePrint
         if (brightnessChanged || (adjustingChanged && menuSelection == 0) || menuNeedsRedraw || selectionChanged) {
-            tft.fillRect(220, yPos - 5, 65, 30, TFT_BLACK);  // Clear just the value area
+            tft.setFreeFont(&FreeSans12pt7b);
+            tft.setCursor(220, yPos);
             
             char brightStr[20];
-            sprintf(brightStr, "%d%%", currentBrightness);
-            tft.setFreeFont(&FreeSans12pt7b);
-            tft.setTextDatum(TR_DATUM);
+            sprintf(brightStr, "%4d%%", currentBrightness);  // Fixed width for clean overwrite
+            
             if (adjustingValue && menuSelection == 0) {
-                tft.setTextColor(TFT_GREEN, TFT_BLACK);
+                menuBrightnessPrint.setTextColor(TFT_GREEN, TFT_BLACK);
             } else {
-                tft.setTextColor(TFT_WHITE, TFT_BLACK);
+                menuBrightnessPrint.setTextColor(TFT_WHITE, TFT_BLACK);
             }
-            tft.drawString(brightStr, 285, yPos);
+            menuBrightnessPrint.print(brightStr);
         }
     }
     
@@ -572,31 +581,35 @@ void DisplayManager::drawMenu() {
             tft.drawString("Uhrzeit", 30, yPos);
         }
         
-        // Update time value (clear only the value area)
+        // Update time value using FlickerFreePrint
         if (hoursChanged || minutesChanged || (adjustingChanged && menuSelection == 1) || 
             (timeFieldChanged && menuSelection == 1) || menuNeedsRedraw || selectionChanged) {
-            tft.fillRect(200, yPos - 5, 85, 35, TFT_BLACK);  // Clear value and underline area
+            
+            tft.setFreeFont(&FreeSans12pt7b);
+            tft.setCursor(220, yPos);
             
             char timeStr[20];
             if (adjustingValue && menuSelection == 1) {
                 sprintf(timeStr, "%02d:%02d", tempHours, tempMinutes);
-                tft.setFreeFont(&FreeSans12pt7b);
-                tft.setTextDatum(TR_DATUM);
-                tft.setTextColor(TFT_GREEN, TFT_BLACK);
-                tft.drawString(timeStr, 285, yPos);
+                menuTimePrint.setTextColor(TFT_GREEN, TFT_BLACK);
+                menuTimePrint.print(timeStr);
                 
-                // Underline the field being adjusted
-                int underlineX = (adjustingTimeField == 0) ? 240 : 262;
-                tft.drawFastHLine(underlineX, yPos + 22, 20, TFT_GREEN);
+                // Underline the field being adjusted - clear area first
+                tft.fillRect(220, yPos + 15, 65, 3, TFT_BLACK);  // Clear underline area
+                int underlineX = (adjustingTimeField == 0) ? 220 : 248;
+                tft.drawFastHLine(underlineX, yPos + 17, 24, TFT_GREEN);
             } else {
                 unsigned long seconds = (millis() + timeSetMillis) / 1000;
                 int hours = (seconds / 3600) % 24;
                 int minutes = (seconds / 60) % 60;
                 sprintf(timeStr, "%02d:%02d", hours, minutes);
-                tft.setFreeFont(&FreeSans12pt7b);
-                tft.setTextDatum(TR_DATUM);
-                tft.setTextColor(TFT_WHITE, TFT_BLACK);
-                tft.drawString(timeStr, 285, yPos);
+                menuTimePrint.setTextColor(TFT_WHITE, TFT_BLACK);
+                menuTimePrint.print(timeStr);
+                
+                // Clear underline area when not adjusting
+                if (adjustingChanged || menuNeedsRedraw) {
+                    tft.fillRect(220, yPos + 15, 65, 3, TFT_BLACK);
+                }
             }
         }
     }

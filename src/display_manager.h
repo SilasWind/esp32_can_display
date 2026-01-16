@@ -2,6 +2,7 @@
 #define DISPLAY_MANAGER_H
 
 #include <TFT_eSPI.h>
+#include <FlickerFreePrint.h>
 #include "can_parser.h"
 
 // Backlight pin
@@ -10,6 +11,12 @@
 class DisplayManager {
 private:
     TFT_eSPI tft;
+    FlickerFreePrint<TFT_eSPI> centerValuePrint;  // Flicker-free printing for center value
+    FlickerFreePrint<TFT_eSPI> timePrint;         // Flicker-free printing for clock
+    FlickerFreePrint<TFT_eSPI> cruisePrint;       // Flicker-free printing for cruise speed
+    FlickerFreePrint<TFT_eSPI> tripPrint;         // Flicker-free printing for trip distance
+    FlickerFreePrint<TFT_eSPI> menuBrightnessPrint;  // Flicker-free printing for menu brightness value
+    FlickerFreePrint<TFT_eSPI> menuTimePrint;     // Flicker-free printing for menu time value
     int centerDataMode;  // Which data to show in center (0=Speed, 1=RPM, 2=Instant, 3=Average, 4=Coolant, 5=DTE)
     const int NUM_CENTER_MODES = 6;
     
