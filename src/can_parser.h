@@ -26,6 +26,8 @@ struct VehicleData
     float outside_temp;        // Aussentemperatur_gefiltert (°C)
     float fuel_level;          // Tankinhalt (liters)
     uint32_t odometer;         // Kilometerstand (km)
+    float average_speed;       // Average speed (km/h)
+    uint32_t time_driven;      // Time driven (seconds)
 
     // Warning indicators from Kombi_1 (0x320)
     bool warning_low_fuel;     // Tankwarnung (bit 23)
@@ -52,6 +54,7 @@ private:
 
     // Trip tracking
     unsigned long last_trip_update;
+    float time_driven_fractional; // Accumulator for fractional seconds
 
     // Parsing functions for DBC signals
     void parseFuelMessage(twai_message_t &msg);        // Motor_5 (0x480)

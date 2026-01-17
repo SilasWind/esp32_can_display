@@ -1,81 +1,40 @@
 #include "display_manager.h"
-#include <PNGdec.h>
-#include "icons/cruise_control.h"
-#include "icons/snowflake.h"
-#include "icons/door_warning.h"
-#include "icons/gas_pump.h"
-#include "icons/low_fuel.h"
-#include "icons/low_oil_pressure.h"
-#include "icons/low_coolant.h"
-#include "icons/brake_warning.h"
+#include "icons/Icons64.h"
+#include "icons/Icons18.h"
 
 // PNG decoder instance and static variables for callback
-PNG png;
-int16_t png_xpos = 0;
-int16_t png_ypos = 0;
-uint16_t cruise_icon_color = TFT_WHITE;
 TFT_eSPI *tft_ptr = nullptr; // Pointer to TFT instance for PNG callback
 
-// PNG callback function to draw pixels to the display
-int pngDraw(PNGDRAW *pDraw)
-{
-    if (!tft_ptr)
-        return 0;
-
-    uint16_t lineBuffer[28]; // 32x32 image max width
-    uint8_t maskBuffer[4];   // Mask buffer (1 + 32/8)
-
-    // Get the line as RGB565
-    png.getLineAsRGB565(pDraw, lineBuffer, PNG_RGB565_BIG_ENDIAN, 0xFFFFFF);
-
-    // Get the alpha mask for transparency
-    bool hasAlpha = png.getAlphaMask(pDraw, maskBuffer, 255);
-
-    // Apply color tint to visible pixels
-    if (cruise_icon_color != TFT_WHITE)
-    {
-        for (int i = 0; i < pDraw->iWidth; i++)
-        {
-            if (lineBuffer[i] > 0x0000)
-            {
-                lineBuffer[i] = cruise_icon_color;
-            }
-        }
-    }
-
-    // Render the line
-    if (hasAlpha)
-    {
-        tft_ptr->pushMaskedImage(png_xpos, png_ypos + pDraw->y, pDraw->iWidth, 1, lineBuffer, maskBuffer);
-    }
-    else
-    {
-        tft_ptr->pushImage(png_xpos, png_ypos + pDraw->y, pDraw->iWidth, 1, lineBuffer);
-    }
-
-    return 1;
-}
+#define ICONS64FONT &Icons64pt7b
+#define ICONS18FONT &Icons18pt7b
 
 DisplayManager::DisplayManager() : tft(TFT_eSPI()),
-                                   centerValuePrint(&tft, TFT_WHITE, TFT_BLACK),
-                                   timePrint(&tft, TFT_WHITE, TFT_BLACK),
-                                   cruisePrint(&tft, TFT_WHITE, TFT_BLACK),
-                                   tripPrint(&tft, TFT_WHITE, TFT_BLACK),
-                                   menuBrightnessPrint(&tft, TFT_WHITE, TFT_BLACK),
-                                   menuTimePrint(&tft, TFT_WHITE, TFT_BLACK)
+                                   centerValuePrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
+                                   timePrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
+                                   cruisePrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
+                                   tripPrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
+                                   menuBrightnessPrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
+                                   menuTimePrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
+                                   avgSpeedPrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
+                                   timeDrivenPrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG)
 {
-    centerDataMode = 0; // Start with Speed
-    brightness = 255;   // Default to 100%
+    centerPageIndex = 0; // Start with first page in order
+    brightness = 255;    // Default to 100%
     last_center_value = -999;
     last_center_mode = -1; // Force initial draw
     last_trip_distance = -999;
     last_cruise_speed = -999;
+    last_odometer = 0xFFFFFFFFUL;
+    last_cruise_slot_showing_odometer = false;
     last_outside_temp = -999;
     last_fuel_level = -999;
     last_hours = -1;
     last_minutes = -1;
     last_door_open = false;
     last_dte_update = 0;
+    last_avg_speed_update = 0;
+    last_average_speed = -999;
+    last_time_driven = 0;
 
     // Warning state tracking
     last_warning_low_fuel = false;
@@ -117,7 +76,14 @@ void DisplayManager::begin()
     // Initialize display
     tft.init();
     tft.setRotation(0); // Portrait mode
-    tft.fillScreen(TFT_BLACK);
+    tft.fillScreen(COLOR_BG);
+
+    tft.setFreeFont(ICONS64FONT);
+    tft.setCursor(100, 250);
+    tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+    tft.printf("\u0023"); // VW logo
+
+    delay(1000); // Show logo for 1 second
 
     drawStaticElements();
 
@@ -157,7 +123,6 @@ void DisplayManager::update(VehicleData &data)
     }
     else
     {
-        // Golf 7 MFD style - single screen with cycling center data
         drawTime();
         drawDoorWarning(data);
         drawWarnings(data);
@@ -174,35 +139,30 @@ void DisplayManager::drawStaticElements()
     // Display is 320x480 in portrait mode
 
     // Draw horizontal divider lines with padding
-    tft.drawFastHLine(10, 70, 300, TFT_DARKGREY);  // Below time
-    tft.drawFastHLine(10, 385, 300, TFT_DARKGREY); // Above bottom info
-    tft.drawFastHLine(10, 435, 300, TFT_DARKGREY); // Between outside temp and bottom row
+    tft.drawFastHLine(10, 70, 300, COLOR_DIVIDER);  // Below time
+    tft.drawFastHLine(10, 385, 300, COLOR_DIVIDER); // Above bottom info
+    tft.drawFastHLine(10, 435, 300, COLOR_DIVIDER); // Between outside temp and bottom row
 }
 
 void DisplayManager::drawWarnings(VehicleData &data)
 {
     // Display warnings at the very top of the screen
     // Icons are 32x32, positioned to not overlap door warning at (268, 12)
-    int warningY = 15; // Top position (moved down 10px)
-    int warningX = 90; // Starting X position (moved to middle)
-    int spacing = 40;  // Space between 32x32 icons (32 + 8px gap)
+    int warningY = 12;  // Top position (moved down 10px)
+    int warningX = 150; // Starting X position (moved to middle)
+    int spacing = 40;   // Space between 32x32 icons (32 + 8px gap)
 
     // Low fuel warning (Tankwarnung)
     if (data.warning_low_fuel != last_warning_low_fuel)
     {
-        tft.fillRect(warningX, warningY, 34, 34, TFT_BLACK);
+        tft.fillRect(warningX, warningY, 34, 34, COLOR_BG);
         if (data.warning_low_fuel)
         {
-            cruise_icon_color = TFT_WHITE; // Yellow for fuel warning
-            png_xpos = warningX;
-            png_ypos = warningY;
-            tft.startWrite();
-            int16_t rc = png.openFLASH((uint8_t *)low_fuel, sizeof(low_fuel), pngDraw);
-            if (rc == PNG_SUCCESS)
-            {
-                png.decode(NULL, 0);
-            }
-            tft.endWrite();
+            tft.setTextColor(COLOR_CAUTION, COLOR_BG);
+            tft.setFreeFont(ICONS18FONT);
+            tft.setCursor(warningX, warningY + 26); // Adjust Y for baseline
+            tft.printf("\u0021");                   // Gas pump icon
+            tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
         }
         last_warning_low_fuel = data.warning_low_fuel;
     }
@@ -210,19 +170,14 @@ void DisplayManager::drawWarnings(VehicleData &data)
     // Oil pressure warning (Dynamische_Oeldruckwarnung)
     if (data.warning_oil_pressure != last_warning_oil_pressure)
     {
-        tft.fillRect(warningX + spacing, warningY, 34, 34, TFT_BLACK);
+        tft.fillRect(warningX + spacing, warningY, 34, 34, COLOR_BG);
         if (data.warning_oil_pressure)
         {
-            cruise_icon_color = TFT_WHITE; // Red for oil pressure
-            png_xpos = warningX + spacing;
-            png_ypos = warningY;
-            tft.startWrite();
-            int16_t rc = png.openFLASH((uint8_t *)low_oil_pressure, sizeof(low_oil_pressure), pngDraw);
-            if (rc == PNG_SUCCESS)
-            {
-                png.decode(NULL, 0);
-            }
-            tft.endWrite();
+            tft.setTextColor(COLOR_WARNING, COLOR_BG);
+            tft.setFreeFont(ICONS18FONT);
+            tft.setCursor(warningX + spacing, warningY + 30); // Adjust Y for baseline
+            tft.printf("\u0026");                             // Oil pressure icon
+            tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
         }
         last_warning_oil_pressure = data.warning_oil_pressure;
     }
@@ -230,19 +185,14 @@ void DisplayManager::drawWarnings(VehicleData &data)
     // Coolant warning (Kuehlmittelmangel)
     if (data.warning_coolant != last_warning_coolant)
     {
-        tft.fillRect(warningX + spacing * 2, warningY, 34, 34, TFT_BLACK);
+        tft.fillRect(warningX + spacing * 2, warningY, 34, 34, COLOR_BG);
         if (data.warning_coolant)
         {
-            cruise_icon_color = TFT_WHITE; // Red for coolant
-            png_xpos = warningX + spacing * 2;
-            png_ypos = warningY;
-            tft.startWrite();
-            int16_t rc = png.openFLASH((uint8_t *)low_coolant, sizeof(low_coolant), pngDraw);
-            if (rc == PNG_SUCCESS)
-            {
-                png.decode(NULL, 0);
-            }
-            tft.endWrite();
+            tft.setTextColor(COLOR_WARNING, COLOR_BG);
+            tft.setFreeFont(ICONS18FONT);
+            tft.setCursor(warningX + spacing * 2, warningY + 30); // Adjust Y for baseline
+            tft.printf("\u0022");                                 // Coolant icon
+            tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
         }
         last_warning_coolant = data.warning_coolant;
     }
@@ -282,10 +232,10 @@ void DisplayManager::drawTime()
     if (hours != last_hours || minutes != last_minutes)
     {
         tft.setFreeFont(&FreeSans12pt7b);
-        tft.setTextColor(TFT_WHITE, TFT_BLACK);
-        tft.setCursor(20, 45);
+        tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+        tft.setCursor(20, 35);
 
-        timePrint.setTextColor(TFT_WHITE, TFT_BLACK);
+        timePrint.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
         char timeStr[6];
         sprintf(timeStr, "%02d:%02d", hours, minutes);
         timePrint.print(timeStr);
@@ -304,30 +254,38 @@ void DisplayManager::drawDoorWarning(VehicleData &data)
 
     if (any_door_open != last_door_open)
     {
-        int iconX = 268; // Position at top right (320 - 32 - 20)
+        int iconX = 278; // Position at top right (320 - 32 - 20)
         int iconY = 12;  // Align with time
 
         // Clear the icon area
-        tft.fillRect(iconX - 1, iconY - 1, 34, 34, TFT_BLACK);
+        tft.fillRect(iconX - 1, iconY - 1, 34, 34, COLOR_BG);
 
         if (any_door_open)
         {
             // Render door warning icon
-            cruise_icon_color = TFT_WHITE; // Warning is white
-            png_xpos = iconX;
-            png_ypos = iconY;
-
-            tft.startWrite();
-            int16_t rc = png.openFLASH((uint8_t *)door_warning, sizeof(door_warning), pngDraw);
-            if (rc == PNG_SUCCESS)
-            {
-                png.decode(NULL, 0);
-            }
-            tft.endWrite();
+            tft.setFreeFont(ICONS18FONT);
+            tft.setTextColor(COLOR_WARNING, COLOR_BG);
+            tft.setCursor(iconX, iconY + 26); // Adjust Y for baseline
+            tft.printf("\u0027");             // Door warning icon
+            tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
         }
 
         last_door_open = any_door_open;
     }
+}
+
+DisplayManager::CenterPage DisplayManager::getCenterPage() const
+{
+    // Reorder center pages here (the enum values stay stable)
+    static constexpr CenterPage kOrder[NUM_CENTER_PAGES] = {
+        CenterPage::Speed,
+        CenterPage::InstantConsumption,
+        CenterPage::AverageConsumption,
+        CenterPage::DistanceToEmpty,
+        CenterPage::CoolantTemp,
+        CenterPage::AvgSpeedAndTime,
+    };
+    return kOrder[centerPageIndex % NUM_CENTER_PAGES];
 }
 
 void DisplayManager::drawCenterData(VehicleData &data)
@@ -336,46 +294,141 @@ void DisplayManager::drawCenterData(VehicleData &data)
     float value = 0;
     const char *label = "";
     const char *unit = "";
-    uint16_t color = TFT_WHITE; // Always white
+    CenterPage mode = getCenterPage();
 
-    switch (centerDataMode)
+    switch (mode)
     {
-    case 0: // Speed
+    case CenterPage::Speed:
         value = data.speed;
         label = "Geschwindigkeit";
         unit = "km/h";
         break;
-    case 1: // Instant consumption
+    case CenterPage::InstantConsumption:
         value = data.instant_consumption;
         label = "Momentan";
         unit = data.instant_consumption < 0 ? "l/h" : "l/100km";
         if (value < 0)
             value = -value; // Show positive value
         break;
-    case 2: // Average consumption
+    case CenterPage::AverageConsumption:
         value = data.average_consumption;
         label = "Durchschnitt";
         unit = "l/100km";
         break;
-    case 3: // Distance to empty
+    case CenterPage::DistanceToEmpty:
         value = data.distance_to_empty;
         label = "Reichweite";
         unit = "km";
         break;
-    case 4: // Coolant temp
+    case CenterPage::CoolantTemp:
         value = data.coolant_temp;
         label = "Kuhlmittel";
         unit = "°C";
         break;
+    case CenterPage::AvgSpeedAndTime:
+        break;
+    }
+
+    // Special handling for AvgSpeedAndTime
+    if (mode == CenterPage::AvgSpeedAndTime)
+    {
+        bool modeChanged = ((int)mode != last_center_mode);
+        bool timeChanged = (data.time_driven != last_time_driven);
+
+        // For average speed, only update every 10 seconds
+        bool avgSpeedChanged = abs(data.average_speed - last_average_speed) > 0.5;
+        unsigned long currentTime = millis();
+        if (!modeChanged && (currentTime - last_avg_speed_update < 10000))
+        {
+            avgSpeedChanged = false; // Suppress updates unless 10 seconds have passed
+        }
+        else if (avgSpeedChanged || modeChanged)
+        {
+            last_avg_speed_update = currentTime; // Reset timer when updating
+        }
+
+        if (modeChanged || avgSpeedChanged || timeChanged)
+        {
+            if (modeChanged)
+            {
+                tft.fillRect(10, 75, 300, 310, COLOR_BG); // Clear entire center area
+
+                // Setup FlickerFreePrint for average speed
+                tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+                tft.setFreeFont(&FreeSans18pt7b);
+
+                // Setup FlickerFreePrint for time driven
+                tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+                tft.setFreeFont(&FreeSans18pt7b);
+            }
+
+            // Draw average speed section (top half)
+            int avgSpeedY = 180;
+
+            // Always draw icon when mode changed
+            if (modeChanged)
+            {
+                tft.setFreeFont(ICONS18FONT);
+                tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+                tft.setCursor(70, avgSpeedY + 4);
+                tft.printf("\u0029"); // Average icon
+            }
+
+            // Draw average speed value (always update if mode changed or value changed)
+            if (modeChanged || avgSpeedChanged)
+            {
+                char avgSpeedStr[20];
+                tft.setFreeFont(&FreeSans24pt7b);
+                sprintf(avgSpeedStr, "%.0f km/h", data.average_speed);
+                tft.setCursor(110, avgSpeedY);
+                avgSpeedPrint.print(avgSpeedStr);
+            }
+
+            // Draw time driven section (bottom half)
+            int timeY = 300;
+
+            // Always draw icon when mode changed
+            if (modeChanged)
+            {
+                tft.setFreeFont(ICONS18FONT);
+                tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+                tft.setCursor(70, timeY + 2);
+                tft.printf("\u0024"); // Time icon
+            }
+
+            // Draw time value (always update if mode changed or value changed)
+            if (modeChanged || timeChanged)
+            {
+                // Convert seconds to hours and minutes
+                uint32_t hours = data.time_driven / 3600;
+                uint32_t minutes = (data.time_driven % 3600) / 60;
+
+                char timeStr[20];
+                tft.setFreeFont(&FreeSans24pt7b);
+                sprintf(timeStr, "%u:%02u h", hours, minutes);
+                tft.setCursor(110, timeY);
+                timeDrivenPrint.print(timeStr);
+            }
+
+            // Update last values after drawing
+            last_average_speed = data.average_speed;
+            last_time_driven = data.time_driven;
+            last_center_mode = (int)mode;
+
+            // Reset text datum to default
+            tft.setTextDatum(TL_DATUM);
+        }
+
+        return; // Skip the standard drawing logic below
     }
 
     // Check if value changed significantly or mode changed
-    bool modeChanged = (centerDataMode != last_center_mode);
+    bool modeChanged = ((int)mode != last_center_mode);
     bool valueChanged = abs(value - last_center_value) > 0.5; // Higher threshold to reduce flickering
-    bool fuelChanged = (centerDataMode == 3) && (abs(data.fuel_level - last_fuel_level) > 0.5);
+    bool fuelChanged = (mode == CenterPage::DistanceToEmpty) && (abs(data.fuel_level - last_fuel_level) > 0.5);
 
     // For DTE (mode 3), only update every 30 seconds
-    if (centerDataMode == 3)
+    if (mode == CenterPage::DistanceToEmpty)
     {
         unsigned long currentTime = millis();
         if (currentTime - last_dte_update < 30000 && !modeChanged)
@@ -393,30 +446,30 @@ void DisplayManager::drawCenterData(VehicleData &data)
         // Only clear if mode changed (different label/unit)
         if (modeChanged)
         {
-            tft.fillRect(10, 75, 300, 305, TFT_BLACK); // Clear entire center area with padding
+            tft.fillRect(10, 75, 300, 310, COLOR_BG); // Clear entire center area with padding
         }
 
         // Draw label (small, top) - only if mode changed
         if (modeChanged)
         {
             tft.setFreeFont(&FreeSans12pt7b);
-            tft.setTextColor(TFT_WHITE, TFT_BLACK);
+            tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
             tft.setTextDatum(TC_DATUM);      // Top-center alignment
             tft.drawString(label, 160, 110); // Centered at x=160 (half of 320)
         }
 
         // Draw value (large, center) - using monospace font to avoid artifacts
         // Switch to built-in font 8 (monospace) with large text size
-        tft.setFreeFont(NULL);                  // Use built-in font
-        tft.setTextFont(8);                     // Font 8 - large and monospace
-        tft.setTextSize(1);                     // 1x size for emphasis
-        tft.setTextColor(TFT_WHITE, TFT_BLACK); // White text on black background
-        tft.setTextDatum(MC_DATUM);             // Middle-center alignment
+        tft.setFreeFont(NULL); // Use built-in font
+        tft.setTextFont(8);    // Font 8 - large and monospace
+        tft.setTextSize(1);    // 1x size for emphasis
+        tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+        tft.setTextDatum(MC_DATUM); // Middle-center alignment
 
         // Prepare value string with center padding to keep text centered and avoid artifacts
         char tempStr[10];
         char valueStr[10];
-        if (centerDataMode == 0 || centerDataMode == 3)
+        if (mode == CenterPage::Speed || mode == CenterPage::DistanceToEmpty)
         {
             // Speed, DTE - no decimals
             sprintf(tempStr, "%.0f", value);
@@ -449,34 +502,25 @@ void DisplayManager::drawCenterData(VehicleData &data)
         if (modeChanged)
         {
             tft.setFreeFont(&FreeSans12pt7b);
-            tft.setTextColor(TFT_WHITE, TFT_BLACK);
+            tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
             tft.setTextDatum(TC_DATUM);     // Top-center alignment
             tft.drawString(unit, 160, 300); // Centered
         }
 
         // For distance to empty, also show fuel level with icon
-        if (centerDataMode == 3 && (modeChanged || fuelChanged))
+        if (mode == CenterPage::DistanceToEmpty && (modeChanged || fuelChanged))
         {
-            tft.fillRect(70, 345, 180, 40, TFT_BLACK); // Clear fuel level area with more space
+            tft.fillRect(70, 345, 180, 40, COLOR_BG); // Clear fuel level area with more space
 
             // Draw gas pump icon
-            int iconX = 90;
-            int iconY = 350;
-            cruise_icon_color = TFT_WHITE; // Match fuel level text color
-            png_xpos = iconX;
-            png_ypos = iconY;
-
-            tft.startWrite();
-            int16_t rc = png.openFLASH((uint8_t *)gas_pump, sizeof(gas_pump), pngDraw);
-            if (rc == PNG_SUCCESS)
-            {
-                png.decode(NULL, 0);
-            }
-            tft.endWrite();
+            int iconX = 105;
+            int iconY = 365;
+            tft.setFreeFont(ICONS18FONT);
+            tft.setCursor(iconX, iconY + 14); // Adjust Y for baseline
+            tft.printf("\u0021");             // Gas pump icon
 
             // Draw fuel level text next to icon
             tft.setFreeFont(&FreeSans12pt7b);
-            tft.setTextColor(TFT_DARKGREY, TFT_BLACK);
             tft.setTextDatum(TL_DATUM);
             char fuelStr[20];
             sprintf(fuelStr, "%.1f l", data.fuel_level);
@@ -489,7 +533,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
         tft.setTextDatum(TL_DATUM);
 
         last_center_value = value;
-        last_center_mode = centerDataMode;
+        last_center_mode = (int)mode;
     }
 }
 
@@ -501,7 +545,7 @@ void DisplayManager::drawOutsideTemp(VehicleData &data)
     if (outside_temp != last_outside_temp)
     {
         // Clear entire area including icon space
-        tft.fillRect(90, 390, 140, 35, TFT_BLACK);
+        tft.fillRect(90, 390, 140, 35, COLOR_BG);
 
         // Check if we need to show snowflake icon (temp < 4°C)
         bool showSnowflake = (outside_temp < 4.0);
@@ -512,22 +556,14 @@ void DisplayManager::drawOutsideTemp(VehicleData &data)
             int iconX = 100;
             int iconY = 394;
 
-            cruise_icon_color = TFT_WHITE; // Snowflake is always white
-            png_xpos = iconX;
-            png_ypos = iconY;
-
-            tft.startWrite();
-            int16_t rc = png.openFLASH((uint8_t *)snowflake, sizeof(snowflake), pngDraw);
-            if (rc == PNG_SUCCESS)
-            {
-                png.decode(NULL, 0);
-            }
-            tft.endWrite();
+            tft.setFreeFont(ICONS18FONT);
+            tft.setCursor(iconX, iconY + 30); // Adjust Y for baseline
+            tft.printf("\u002A");             // Snowflake icon
         }
 
         // Draw temperature text
         tft.setFreeFont(&FreeSans12pt7b);
-        tft.setTextColor(TFT_WHITE, TFT_BLACK);
+        tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
         tft.setTextDatum(TC_DATUM); // Top-center alignment
 
         char tempStr[15];
@@ -546,46 +582,76 @@ void DisplayManager::drawCruiseControl(VehicleData &data)
     // Bottom left: Cruise control speed
     float cruise_speed = data.cruise_set_speed;
 
-    if (cruise_speed != last_cruise_speed)
+    // When cruise is disabled (0 km/h), show odometer instead.
+    bool cruiseActive = cruise_speed > 0.5f;
+    bool showOdometer = !cruiseActive;
+
+    bool needsRedraw = false;
+    if (showOdometer)
     {
+        needsRedraw = (!last_cruise_slot_showing_odometer) || (data.odometer != last_odometer);
+    }
+    else
+    {
+        needsRedraw = (last_cruise_slot_showing_odometer) || (cruise_speed != last_cruise_speed);
+    }
+
+    if (needsRedraw)
+    {
+        const int slotX = 10;
+        const int slotY = 442;
+        const int slotW = 220;
+        const int slotH = 40;
+
         int iconX = 20;
         int iconY = 448; // Y position for 32x32 icon
-        uint16_t color = cruise_speed > 0 ? TFT_WHITE : TFT_DARKGREY;
 
-        // Clear the icon area with some padding to remove artifacts
-        tft.fillRect(iconX - 1, iconY - 1, 34, 34, TFT_BLACK);
-
-        // Set icon color and position for PNG rendering
-        cruise_icon_color = color;
-        png_xpos = iconX;
-        png_ypos = iconY;
-
-        // Render PNG icon
-        tft.startWrite();
-        int16_t rc = png.openFLASH((uint8_t *)cruise_control, sizeof(cruise_control), pngDraw);
-        if (rc == PNG_SUCCESS)
+        // Only hard-clear the slot when switching between modes (prevents “black rectangle” artifacts)
+        if (showOdometer != last_cruise_slot_showing_odometer)
         {
-            png.decode(NULL, 0);
+            tft.fillRect(slotX, slotY, slotW, slotH, COLOR_BG);
         }
-        tft.endWrite();
 
-        // Draw speed value using FlickerFreePrint
-        tft.setFreeFont(&FreeSans12pt7b);
-        tft.setCursor(iconX + 40, 470);
-        cruisePrint.setTextColor(color, TFT_BLACK);
-
-        char cruiseStr[5];
-        if (cruise_speed > 0)
+        if (cruiseActive)
         {
-            sprintf(cruiseStr, "%3.0f", cruise_speed); // Fixed width for clean overwrite
+            // Draw cruise icon + set speed
+            tft.setFreeFont(ICONS18FONT);
+            tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+            tft.setCursor(iconX, iconY + 28); // Adjust Y for baseline
+            tft.printf("\u0020");             // Cruise control icon
+
+            tft.setFreeFont(&FreeSans12pt7b);
+            tft.setCursor(iconX + 40, 470);
+            cruisePrint.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+
+            char cruiseStr[8];
+            sprintf(cruiseStr, "%3.0f", cruise_speed); // Fixed width
+            cruisePrint.print(cruiseStr);
         }
         else
         {
-            sprintf(cruiseStr, "---");
+            // Cruise off: show odometer (no icon), aligned similar to the clock
+            tft.setFreeFont(&FreeSans12pt7b);
+            tft.setCursor(18, 467);
+
+            char odoStr[20];
+            if (data.odometer == 0)
+            {
+                // No odometer data received yet - show placeholder in grey
+                cruisePrint.setTextColor(COLOR_TEXT_MUTED, COLOR_BG);
+                sprintf(odoStr, "     -- km");
+            }
+            else
+            {
+                cruisePrint.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+                sprintf(odoStr, "%7lu km", (unsigned long)data.odometer);
+            }
+            cruisePrint.print(odoStr);
         }
-        cruisePrint.print(cruiseStr);
 
         last_cruise_speed = cruise_speed;
+        last_odometer = data.odometer;
+        last_cruise_slot_showing_odometer = showOdometer;
     }
 }
 
@@ -595,14 +661,14 @@ void DisplayManager::drawTripOdometer(VehicleData &data)
     if (abs(data.trip_distance - last_trip_distance) > 0.05)
     {
         tft.setFreeFont(&FreeSans12pt7b);
-        tft.setTextColor(TFT_WHITE, TFT_BLACK);
+        tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
 
         // Right-align by formatting with fixed width and positioning cursor to end at x=310
         // For FreeSans12pt7b, "9999.9 km" is approximately 100 pixels wide
         // Position cursor at 310 - 100 = 210 to right-align near screen edge (320 pixels wide)
-        tft.setCursor(210, 470);
+        tft.setCursor(210, 467);
 
-        tripPrint.setTextColor(TFT_WHITE, TFT_BLACK);
+        tripPrint.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
         char tripStr[20];
         sprintf(tripStr, "%6.1f km", data.trip_distance); // Fixed width: "9999.9 km"
         tripPrint.print(tripStr);
@@ -613,21 +679,24 @@ void DisplayManager::drawTripOdometer(VehicleData &data)
 
 void DisplayManager::cycleCenterDataUp()
 {
-    centerDataMode = (centerDataMode + 1) % NUM_CENTER_MODES;
+    centerPageIndex = (centerPageIndex + 1) % NUM_CENTER_PAGES;
     last_center_mode = -1; // Force mode change detection
 
-    Serial.printf("Center data mode: %d\n", centerDataMode);
+    Serial.printf("Center page index: %u\n", centerPageIndex);
 }
 
 void DisplayManager::cycleCenterDataDown()
 {
-    centerDataMode = (centerDataMode - 1 + NUM_CENTER_MODES) % NUM_CENTER_MODES;
+    centerPageIndex = (centerPageIndex + NUM_CENTER_PAGES - 1) % NUM_CENTER_PAGES;
     last_center_mode = -1; // Force mode change detection
 
-    Serial.printf("Center data mode: %d\n", centerDataMode);
+    Serial.printf("Center page index: %u\n", centerPageIndex);
 }
 
-// Menu control functions
+void DisplayManager::clearScreen()
+{
+    tft.fillScreen(COLOR_BG);
+}
 
 void DisplayManager::toggleMenu()
 {
@@ -635,24 +704,52 @@ void DisplayManager::toggleMenu()
 
     if (menuActive)
     {
+        // Enter menu
         menuSelection = 0;
         adjustingValue = false;
-        clearScreen();
-        menuNeedsRedraw = true;
+        adjustingTimeField = 0;
+
+        // Snapshot current time into temp fields
+        unsigned long seconds = (millis() + timeSetMillis) / 1000;
+        tempHours = (seconds / 3600) % 24;
+        tempMinutes = (seconds / 60) % 60;
+
+        // Force full menu draw
         lastMenuSelection = -1;
-        Serial.println("Menu opened");
+        lastAdjustingValue = !adjustingValue;
+        lastAdjustingTimeField = -1;
+        lastTempHours = -1;
+        lastTempMinutes = -1;
+        lastBrightnessMenu = -1;
+        menuNeedsRedraw = true;
+
+        clearScreen();
     }
     else
     {
+        // Exit menu: restore main UI
         adjustingValue = false;
+        menuNeedsRedraw = true;
+
         clearScreen();
         drawStaticElements();
-        last_center_mode = -1;     // Force redraw
-        last_hours = -1;           // Force redraw
-        last_cruise_speed = -999;  // Force redraw
-        last_trip_distance = -999; // Force redraw
-        last_outside_temp = -999;  // Force redraw
-        Serial.println("Menu closed");
+
+        // Force redraw of dynamic fields on next update
+        last_center_value = -999;
+        last_center_mode = -1;
+        last_trip_distance = -999;
+        last_cruise_speed = -999;
+        last_odometer = 0xFFFFFFFFUL;
+        last_cruise_slot_showing_odometer = false;
+        last_outside_temp = -999;
+        last_fuel_level = -999;
+        last_hours = -1;
+        last_minutes = -1;
+        last_door_open = false;
+        last_warning_low_fuel = !last_warning_low_fuel;
+        last_warning_oil_pressure = !last_warning_oil_pressure;
+        last_warning_coolant = !last_warning_coolant;
+        last_warning_brake = 255;
     }
 }
 
@@ -661,41 +758,33 @@ void DisplayManager::menuUp()
     if (!menuActive)
         return;
 
-    if (adjustingValue)
+    if (!adjustingValue)
     {
-        // Adjusting a value
-        if (menuSelection == 0)
-        {
-            // Brightness: increase by 10%
-            int newBrightness = getBrightness() + 10;
-            if (newBrightness > 100)
-                newBrightness = 100;
-            setBrightness(newBrightness);
-            menuNeedsRedraw = true;
-        }
-        else if (menuSelection == 1)
-        {
-            // Time setting
-            if (adjustingTimeField == 0)
-            {
-                // Hours
-                tempHours = (tempHours + 1) % 24;
-                menuNeedsRedraw = true;
-            }
-            else
-            {
-                // Minutes
-                tempMinutes = (tempMinutes + 1) % 60;
-                menuNeedsRedraw = true;
-            }
-        }
-    }
-    else
-    {
-        // Navigate menu
         menuSelection = (menuSelection - 1 + NUM_MENU_ITEMS) % NUM_MENU_ITEMS;
-        menuNeedsRedraw = true;
-        Serial.printf("Menu selection: %d\n", menuSelection);
+        return;
+    }
+
+    // Adjusting current selection
+    if (menuSelection == 0)
+    {
+        // Brightness: step in 5%
+        int pct = getBrightness();
+        pct += 5;
+        if (pct > 100)
+            pct = 100;
+        setBrightness(pct);
+    }
+    else if (menuSelection == 1)
+    {
+        // Time
+        if (adjustingTimeField == 0)
+        {
+            tempHours = (tempHours + 1) % 24;
+        }
+        else
+        {
+            tempMinutes = (tempMinutes + 1) % 60;
+        }
     }
 }
 
@@ -704,41 +793,33 @@ void DisplayManager::menuDown()
     if (!menuActive)
         return;
 
-    if (adjustingValue)
+    if (!adjustingValue)
     {
-        // Adjusting a value
-        if (menuSelection == 0)
-        {
-            // Brightness: decrease by 10%
-            int newBrightness = getBrightness() - 10;
-            if (newBrightness < 10)
-                newBrightness = 10;
-            setBrightness(newBrightness);
-            menuNeedsRedraw = true;
-        }
-        else if (menuSelection == 1)
-        {
-            // Time setting
-            if (adjustingTimeField == 0)
-            {
-                // Hours
-                tempHours = (tempHours - 1 + 24) % 24;
-                menuNeedsRedraw = true;
-            }
-            else
-            {
-                // Minutes
-                tempMinutes = (tempMinutes - 1 + 60) % 60;
-                menuNeedsRedraw = true;
-            }
-        }
-    }
-    else
-    {
-        // Navigate menu
         menuSelection = (menuSelection + 1) % NUM_MENU_ITEMS;
-        menuNeedsRedraw = true;
-        Serial.printf("Menu selection: %d\n", menuSelection);
+        return;
+    }
+
+    // Adjusting current selection
+    if (menuSelection == 0)
+    {
+        // Brightness: step in 5%
+        int pct = getBrightness();
+        pct -= 5;
+        if (pct < 0)
+            pct = 0;
+        setBrightness(pct);
+    }
+    else if (menuSelection == 1)
+    {
+        // Time
+        if (adjustingTimeField == 0)
+        {
+            tempHours = (tempHours - 1 + 24) % 24;
+        }
+        else
+        {
+            tempMinutes = (tempMinutes - 1 + 60) % 60;
+        }
     }
 }
 
@@ -747,226 +828,260 @@ void DisplayManager::menuConfirm()
     if (!menuActive)
         return;
 
-    if (adjustingValue)
+    if (!adjustingValue)
     {
-        // Finish adjusting
-        if (menuSelection == 1)
-        {
-            // Time setting - switch between hours and minutes, or confirm
-            if (adjustingTimeField == 0)
-            {
-                adjustingTimeField = 1; // Move to minutes
-                menuNeedsRedraw = true;
-                Serial.println("Now adjusting minutes");
-            }
-            else
-            {
-                // Confirm and set time
-                setTime(tempHours, tempMinutes);
-                adjustingValue = false;
-                adjustingTimeField = 0;
-                menuNeedsRedraw = true;
-                Serial.printf("Time set to %02d:%02d\n", tempHours, tempMinutes);
-            }
-        }
-        else
-        {
-            // Brightness - just exit adjustment mode
-            adjustingValue = false;
-            menuNeedsRedraw = true;
-            Serial.println("Brightness confirmed");
-        }
-    }
-    else
-    {
-        // Start adjusting selected item
+        // Enter adjustment mode for selected item
         adjustingValue = true;
-        menuNeedsRedraw = true;
 
         if (menuSelection == 1)
         {
-            // Initialize time setting with current time
+            // Start editing hours first
+            adjustingTimeField = 0;
             unsigned long seconds = (millis() + timeSetMillis) / 1000;
             tempHours = (seconds / 3600) % 24;
             tempMinutes = (seconds / 60) % 60;
-            adjustingTimeField = 0; // Start with hours
-            Serial.println("Started adjusting time (hours)");
+        }
+        return;
+    }
+
+    // Already adjusting: confirm behavior depends on item
+    if (menuSelection == 0)
+    {
+        // Brightness is applied live; confirm exits adjustment
+        adjustingValue = false;
+    }
+    else if (menuSelection == 1)
+    {
+        if (adjustingTimeField == 0)
+        {
+            adjustingTimeField = 1; // move to minutes
         }
         else
         {
-            Serial.println("Started adjusting brightness");
+            // Save time and exit adjustment
+            setTime(tempHours, tempMinutes);
+            adjustingValue = false;
+            adjustingTimeField = 0;
         }
     }
-}
-
-void DisplayManager::clearScreen()
-{
-    tft.fillScreen(TFT_BLACK);
 }
 
 void DisplayManager::drawMenu()
 {
-    // Check if we need to redraw
-    int currentBrightness = getBrightness();
-    bool selectionChanged = (menuSelection != lastMenuSelection);
-    bool adjustingChanged = (adjustingValue != lastAdjustingValue);
-    bool timeFieldChanged = (adjustingTimeField != lastAdjustingTimeField);
-    bool hoursChanged = (tempHours != lastTempHours);
-    bool minutesChanged = (tempMinutes != lastTempMinutes);
-    bool brightnessChanged = (currentBrightness != lastBrightnessMenu);
+    // VW (2010-2015) inspired: dark background, grey highlight bar, thin separators.
 
-    bool anyChange = selectionChanged || adjustingChanged || timeFieldChanged ||
-                     hoursChanged || minutesChanged || brightnessChanged || menuNeedsRedraw;
+    const int screenW = 320;
+    const int headerH = 60;
+    const int listX = 10;
+    const int listW = 300;
+    const int rowH = 72;
+    const int row0Y = 110;
+    const int rowGap = 10;
+    const int footerY = 420;
 
-    if (!anyChange)
+    auto rowYFor = [&](int idx) -> int
     {
-        return; // Nothing changed, don't redraw
-    }
+        return row0Y + idx * (rowH + rowGap);
+    };
 
-    // Only clear and redraw title/divider on first draw
-    if (menuNeedsRedraw)
+    auto drawHeader = [&]()
     {
-        tft.fillScreen(TFT_BLACK);
+        tft.fillRect(0, 0, screenW, headerH, COLOR_BG);
+        tft.drawFastHLine(10, headerH, 300, COLOR_DIVIDER);
 
-        // Menu title
         tft.setFreeFont(&FreeSans12pt7b);
-        tft.setTextColor(TFT_WHITE, TFT_BLACK);
-        tft.setTextDatum(TC_DATUM);
-        tft.drawString("Einstellungen", 160, 30);
+        tft.setTextDatum(TL_DATUM);
+        tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+        tft.setCursor(20, 38);
+        tft.print("Einstellungen");
+    };
 
-        // Divider
-        tft.drawFastHLine(10, 60, 300, TFT_DARKGREY);
-
-        // Draw both items completely on first draw
-        selectionChanged = true;
-        brightnessChanged = true;
-    }
-
-    int yPos = 105; // Starting Y position (moved up slightly)
-
-    // ===== Item 0: Brightness =====
-    bool item0NeedsUpdate = selectionChanged || brightnessChanged || menuNeedsRedraw ||
-                            (adjustingChanged && menuSelection == 0);
-
-    if (item0NeedsUpdate)
+    auto drawRow = [&](int idx, bool selected)
     {
-        // Clear only if selection changed or first draw
-        if (selectionChanged || menuNeedsRedraw)
+        int y = rowYFor(idx);
+        uint16_t bg = selected ? COLOR_HIGHLIGHT_BG : COLOR_BG;
+        uint16_t fg = COLOR_TEXT_PRIMARY;
+
+        // Row background + separator
+        tft.fillRect(listX, y, listW, rowH, bg);
+        tft.drawFastHLine(listX, y + rowH, listW, COLOR_DIVIDER);
+
+        tft.setFreeFont(&FreeSans12pt7b);
+        tft.setTextColor(fg, bg);
+        tft.setTextDatum(TL_DATUM);
+
+        if (idx == 0)
         {
-            tft.fillRect(15, yPos - 20, 290, 50, TFT_BLACK);
+            tft.setCursor(listX + 12, y + 28);
+            tft.print("Helligkeit");
 
-            // Draw selection box if this item is selected
-            if (menuSelection == 0 && !adjustingValue)
-            {
-                tft.drawRect(15, yPos - 20, 290, 50, TFT_WHITE);
-                tft.drawRect(16, yPos - 19, 288, 48, TFT_WHITE);
-            }
+            // Value (right)
+            int pct = getBrightness();
+            char buf[8];
+            sprintf(buf, "%3d%%", pct);
 
-            // Draw label (only when redrawing item)
             tft.setFreeFont(&FreeSans12pt7b);
-            tft.setTextColor(TFT_WHITE, TFT_BLACK);
-            tft.setTextDatum(TL_DATUM);
-            tft.drawString("Helligkeit", 30, yPos);
+            tft.setCursor(listX + 210, y + 28);
+
+            uint16_t valFg = (adjustingValue && menuSelection == 0) ? COLOR_CAUTION : fg;
+            menuBrightnessPrint.setTextColor(valFg, bg);
+            menuBrightnessPrint.print(buf);
         }
-
-        // Update brightness value using FlickerFreePrint
-        if (brightnessChanged || (adjustingChanged && menuSelection == 0) || menuNeedsRedraw || selectionChanged)
+        else if (idx == 1)
         {
-            tft.setFreeFont(&FreeSans12pt7b);
-            tft.setCursor(220, yPos);
+            tft.setCursor(listX + 12, y + 28);
+            tft.print("Uhrzeit");
 
-            char brightStr[20];
-            sprintf(brightStr, "%4d%%", currentBrightness); // Fixed width for clean overwrite
-
-            if (adjustingValue && menuSelection == 0)
-            {
-                menuBrightnessPrint.setTextColor(TFT_GREEN, TFT_BLACK);
-            }
-            else
-            {
-                menuBrightnessPrint.setTextColor(TFT_WHITE, TFT_BLACK);
-            }
-            menuBrightnessPrint.print(brightStr);
-        }
-    }
-
-    yPos += 70;
-
-    // ===== Item 1: Time =====
-    bool item1NeedsUpdate = selectionChanged || hoursChanged || minutesChanged || menuNeedsRedraw ||
-                            (adjustingChanged && menuSelection == 1) ||
-                            (timeFieldChanged && menuSelection == 1);
-
-    if (item1NeedsUpdate)
-    {
-        // Clear only if selection changed or first draw
-        if (selectionChanged || menuNeedsRedraw)
-        {
-            tft.fillRect(15, yPos - 20, 290, 50, TFT_BLACK);
-
-            // Draw selection box if this item is selected
-            if (menuSelection == 1 && !adjustingValue)
-            {
-                tft.drawRect(15, yPos - 20, 290, 50, TFT_WHITE);
-                tft.drawRect(16, yPos - 19, 288, 48, TFT_WHITE);
-            }
-
-            // Draw label (only when redrawing item)
-            tft.setFreeFont(&FreeSans12pt7b);
-            tft.setTextColor(TFT_WHITE, TFT_BLACK);
-            tft.setTextDatum(TL_DATUM);
-            tft.drawString("Uhrzeit", 30, yPos);
-        }
-
-        // Update time value using FlickerFreePrint
-        if (hoursChanged || minutesChanged || (adjustingChanged && menuSelection == 1) ||
-            (timeFieldChanged && menuSelection == 1) || menuNeedsRedraw || selectionChanged)
-        {
+            // Value (right)
+            int h = adjustingValue && menuSelection == 1 ? tempHours : ((int)(((millis() + timeSetMillis) / 1000) / 3600) % 24);
+            int m = adjustingValue && menuSelection == 1 ? tempMinutes : ((int)(((millis() + timeSetMillis) / 1000) / 60) % 60);
+            char buf[8];
+            sprintf(buf, "%02d:%02d", h, m);
 
             tft.setFreeFont(&FreeSans12pt7b);
-            tft.setCursor(220, yPos);
+            tft.setCursor(listX + 215, y + 28);
+            uint16_t valFg = (adjustingValue && menuSelection == 1) ? COLOR_CAUTION : fg;
+            menuTimePrint.setTextColor(valFg, bg);
+            menuTimePrint.print(buf);
 
-            char timeStr[20];
+            // Field highlight underline when adjusting
             if (adjustingValue && menuSelection == 1)
             {
-                sprintf(timeStr, "%02d:%02d", tempHours, tempMinutes);
-                menuTimePrint.setTextColor(TFT_GREEN, TFT_BLACK);
-                menuTimePrint.print(timeStr);
+                const int fieldW = 28;
+                const int hoursFieldX = listX + 212;
+                const int minsFieldX = listX + 212 + 34;
+                const int underlineY = y + 54;
 
-                // Underline the field being adjusted - clear area first
-                tft.fillRect(220, yPos + 15, 65, 3, TFT_BLACK); // Clear underline area
-                int underlineX = (adjustingTimeField == 0) ? 220 : 248;
-                tft.drawFastHLine(underlineX, yPos + 17, 24, TFT_GREEN);
-            }
-            else
-            {
-                unsigned long seconds = (millis() + timeSetMillis) / 1000;
-                int hours = (seconds / 3600) % 24;
-                int minutes = (seconds / 60) % 60;
-                sprintf(timeStr, "%02d:%02d", hours, minutes);
-                menuTimePrint.setTextColor(TFT_WHITE, TFT_BLACK);
-                menuTimePrint.print(timeStr);
+                // Clear underline strip (in case field changes)
+                tft.fillRect(hoursFieldX, underlineY - 2, fieldW, 4, bg);
+                tft.fillRect(minsFieldX, underlineY - 2, fieldW, 4, bg);
 
-                // Clear underline area when not adjusting
-                if (adjustingChanged || menuNeedsRedraw)
-                {
-                    tft.fillRect(220, yPos + 15, 65, 3, TFT_BLACK);
-                }
+                uint16_t activeColor = COLOR_CAUTION;
+                uint16_t inactiveColor = fg;
+                tft.drawFastHLine(hoursFieldX, underlineY, fieldW, adjustingTimeField == 0 ? activeColor : inactiveColor);
+                tft.drawFastHLine(minsFieldX, underlineY, fieldW, adjustingTimeField == 1 ? activeColor : inactiveColor);
             }
+        }
+    };
+
+    // Full redraw when entering menu
+    if (menuNeedsRedraw)
+    {
+        clearScreen();
+        drawHeader();
+
+        // List panel background
+        tft.drawFastHLine(10, 95, 300, COLOR_DIVIDER);
+
+        for (int i = 0; i < NUM_MENU_ITEMS; i++)
+        {
+            drawRow(i, i == menuSelection);
+        }
+
+        lastMenuSelection = menuSelection;
+        lastAdjustingValue = adjustingValue;
+        lastAdjustingTimeField = adjustingTimeField;
+        lastTempHours = tempHours;
+        lastTempMinutes = tempMinutes;
+        lastBrightnessMenu = getBrightness();
+        menuNeedsRedraw = false;
+        return;
+    }
+
+    // Selection changes: redraw only affected rows
+    if (menuSelection != lastMenuSelection)
+    {
+        if (lastMenuSelection >= 0 && lastMenuSelection < NUM_MENU_ITEMS)
+            drawRow(lastMenuSelection, false);
+        drawRow(menuSelection, true);
+        lastMenuSelection = menuSelection;
+    }
+
+    if (adjustingValue != lastAdjustingValue)
+    {
+        // Ensure current row is redrawn because value color changes
+        drawRow(menuSelection, true);
+        lastAdjustingValue = adjustingValue;
+        lastAdjustingTimeField = adjustingTimeField;
+        lastTempHours = tempHours;
+        lastTempMinutes = tempMinutes;
+        lastBrightnessMenu = getBrightness();
+        return;
+    }
+
+    // Brightness value update (only when visible)
+    if (menuSelection == 0)
+    {
+        int pct = getBrightness();
+        if (pct != lastBrightnessMenu)
+        {
+            // Only redraw the value region inside the row
+            int y = rowYFor(0);
+            bool selected = (menuSelection == 0);
+            uint16_t bg = selected ? COLOR_HIGHLIGHT_BG : COLOR_BG;
+            uint16_t fg = COLOR_TEXT_PRIMARY;
+            uint16_t valFg = adjustingValue ? COLOR_CAUTION : fg;
+
+            tft.fillRect(listX + 200, y + 12, 95, 48, bg);
+            char buf[8];
+            sprintf(buf, "%3d%%", pct);
+            tft.setFreeFont(&FreeSans12pt7b);
+            tft.setCursor(listX + 210, y + 28);
+            menuBrightnessPrint.setTextColor(valFg, bg);
+            menuBrightnessPrint.print(buf);
+
+            lastBrightnessMenu = pct;
         }
     }
 
-    // Reset text formatting
-    tft.setTextDatum(TL_DATUM);
+    // Time editing updates
+    if (menuSelection == 1)
+    {
+        bool timeChanged = (tempHours != lastTempHours) || (tempMinutes != lastTempMinutes);
+        bool fieldChanged = (adjustingTimeField != lastAdjustingTimeField);
+        if ((adjustingValue && (timeChanged || fieldChanged)) || (!adjustingValue && fieldChanged))
+        {
+            // Only redraw the value region and highlight boxes
+            int y = rowYFor(1);
+            bool selected = (menuSelection == 1);
+            uint16_t bg = selected ? COLOR_HIGHLIGHT_BG : COLOR_BG;
+            uint16_t fg = COLOR_TEXT_PRIMARY;
+            uint16_t valFg = adjustingValue ? COLOR_CAUTION : fg;
 
-    // Update state tracking
-    lastMenuSelection = menuSelection;
-    lastAdjustingValue = adjustingValue;
-    lastAdjustingTimeField = adjustingTimeField;
-    lastTempHours = tempHours;
-    lastTempMinutes = tempMinutes;
-    lastBrightnessMenu = currentBrightness;
-    menuNeedsRedraw = false;
+            // Keep redraw strictly inside the row (listX..listX+listW)
+            tft.fillRect(listX + 205, y + 8, 95, 54, bg);
+
+            int h = adjustingValue ? tempHours : ((int)(((millis() + timeSetMillis) / 1000) / 3600) % 24);
+            int m = adjustingValue ? tempMinutes : ((int)(((millis() + timeSetMillis) / 1000) / 60) % 60);
+            char buf[8];
+            sprintf(buf, "%02d:%02d", h, m);
+            tft.setFreeFont(&FreeSans12pt7b);
+            tft.setCursor(listX + 215, y + 28);
+            menuTimePrint.setTextColor(valFg, bg);
+            menuTimePrint.print(buf);
+
+            if (adjustingValue)
+            {
+                const int fieldW = 28;
+                const int hoursFieldX = listX + 212;
+                const int minsFieldX = listX + 212 + 34;
+                const int underlineY = y + 54;
+
+                // Clear underline strip then redraw
+                tft.fillRect(hoursFieldX, underlineY - 2, fieldW, 4, bg);
+                tft.fillRect(minsFieldX, underlineY - 2, fieldW, 4, bg);
+
+                uint16_t activeColor = COLOR_CAUTION;
+                uint16_t inactiveColor = fg;
+                tft.drawFastHLine(hoursFieldX, underlineY, fieldW, adjustingTimeField == 0 ? activeColor : inactiveColor);
+                tft.drawFastHLine(minsFieldX, underlineY, fieldW, adjustingTimeField == 1 ? activeColor : inactiveColor);
+            }
+
+            lastTempHours = tempHours;
+            lastTempMinutes = tempMinutes;
+            lastAdjustingTimeField = adjustingTimeField;
+        }
+    }
 }
 
 void DisplayManager::setTime(int hours, int minutes)

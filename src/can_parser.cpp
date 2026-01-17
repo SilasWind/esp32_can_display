@@ -26,6 +26,8 @@ CANParser::CANParser()
     data.outside_temp = 0;
     data.fuel_level = 0;
     data.odometer = 0;
+    data.average_speed = 0;
+    data.time_driven = 0;
 
     // Distance to empty tracking
     data.long_term_avg_consumption = 6.7; // Start with assumed average
@@ -36,6 +38,7 @@ CANParser::CANParser()
     last_fuel_time = 0;
     first_fuel_message = true;
     last_trip_update = 0;
+    time_driven_fractional = 0.0;
 }
 
 void CANParser::begin()
@@ -107,9 +110,22 @@ void CANParser::update()
 
     // Update trip distance
     unsigned long now = millis();
-    if (last_trip_update > 0 && data.speed > 0)
+
+    // Initialize on first call
+    if (last_trip_update == 0)
     {
-        float elapsed_sec = (now - last_trip_update) / 1000.0;
+        last_trip_update = now;
+    }
+
+    float elapsed_sec = (now - last_trip_update) / 1000.0;
+
+    // Update time driven (total elapsed time, including stopped time)
+    time_driven_fractional += elapsed_sec;
+    data.time_driven = (uint32_t)time_driven_fractional;
+
+    // Update trip distance (only when moving)
+    if (data.speed > 0)
+    {
         float distance_km = (data.speed / 3600.0) * elapsed_sec;
         data.trip_distance += distance_km;
     }
@@ -120,6 +136,12 @@ void CANParser::update()
     {
         float fuel_liters = data.total_fuel_ul / 1000000.0;
         data.average_consumption = (fuel_liters / data.trip_distance) * 100.0;
+    }
+
+    // Calculate average speed (trip distance / time driven)
+    if (data.time_driven > 0)
+    {
+        data.average_speed = (data.trip_distance / data.time_driven) * 3600.0; // km/h
     }
 
     // Update calculated fields
@@ -220,6 +242,9 @@ void CANParser::resetTrip()
     data.trip_fuel_used = 0;
     data.average_consumption = 0;
     data.total_fuel_ul = 0;
+    data.average_speed = 0;
+    data.time_driven = 0;
+    time_driven_fractional = 0.0;
     last_trip_update = millis();
     Serial.println("Trip reset");
 }
@@ -271,11 +296,11 @@ void CANParser::parseWarningsMessage(twai_message_t &msg)
 void CANParser::parseOdometerMessage(twai_message_t &msg)
 {
     // Kombi_3 (0x520) signals from vw_pq.dbc:
-    // Kilometerstand: Odometer, bits 40-59 (20 bits), scale 1
-    // Bits 40-59 span bytes 5, 6, and part of byte 7
-    uint32_t raw_odo = ((uint32_t)msg.data[7] << 12) |
-                       ((uint32_t)msg.data[6] << 4) |
-                       ((uint32_t)msg.data[5] >> 4);
+    // Kilometerstand: 40|20@1+ (Intel/little-endian), scale 1
+    uint32_t raw_odo = (uint32_t)msg.data[5] |
+                       ((uint32_t)msg.data[6] << 8) |
+                       (((uint32_t)msg.data[7] & 0x0F) << 16);
+
     raw_odo &= 0xFFFFF;      // Mask to 20 bits
     data.odometer = raw_odo; // km
 }

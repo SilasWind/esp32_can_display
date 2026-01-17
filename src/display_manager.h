@@ -10,7 +10,30 @@
 
 class DisplayManager
 {
+public:
+    // Center pages (use these in code instead of raw indices)
+    enum class CenterPage : uint8_t
+    {
+        Speed,
+        InstantConsumption,
+        AverageConsumption,
+        DistanceToEmpty,
+        CoolantTemp,
+        AvgSpeedAndTime
+    };
+
 private:
+    // ===== Theme (edit these in one place) =====
+    // Color values in RGB565
+    static constexpr uint16_t COLOR_BG = 0x21ab; // #273345
+    static constexpr uint16_t COLOR_TEXT_PRIMARY = TFT_WHITE;
+    static constexpr uint16_t COLOR_TEXT_MUTED = TFT_DARKGREY;
+    static constexpr uint16_t COLOR_DIVIDER = TFT_LIGHTGREY;
+    static constexpr uint16_t COLOR_WARNING = TFT_RED;
+    static constexpr uint16_t COLOR_CAUTION = TFT_YELLOW;
+    static constexpr uint16_t COLOR_HIGHLIGHT_BG = TFT_DARKGREY;
+    static constexpr uint16_t COLOR_DISABLED = TFT_DARKGREY;
+
     TFT_eSPI tft;
     FlickerFreePrint<TFT_eSPI> centerValuePrint;    // Flicker-free printing for center value
     FlickerFreePrint<TFT_eSPI> timePrint;           // Flicker-free printing for clock
@@ -18,8 +41,13 @@ private:
     FlickerFreePrint<TFT_eSPI> tripPrint;           // Flicker-free printing for trip distance
     FlickerFreePrint<TFT_eSPI> menuBrightnessPrint; // Flicker-free printing for menu brightness value
     FlickerFreePrint<TFT_eSPI> menuTimePrint;       // Flicker-free printing for menu time value
-    int centerDataMode;                             // Which data to show in center
-    const int NUM_CENTER_MODES = 5;
+    FlickerFreePrint<TFT_eSPI> avgSpeedPrint;       // Flicker-free printing for average speed
+    FlickerFreePrint<TFT_eSPI> timeDrivenPrint;     // Flicker-free printing for time driven
+
+    static constexpr uint8_t NUM_CENTER_PAGES = 6;
+    uint8_t centerPageIndex; // Index into CenterPage order table
+
+    CenterPage getCenterPage() const;
 
     // Menu system
     bool menuActive;
@@ -51,12 +79,17 @@ private:
     int last_center_mode; // Track mode changes separately
     float last_trip_distance;
     float last_cruise_speed;
+    uint32_t last_odometer;
+    bool last_cruise_slot_showing_odometer;
     float last_outside_temp;
     float last_fuel_level;
     int last_hours;
     int last_minutes;
-    bool last_door_open;           // Track door status
-    unsigned long last_dte_update; // Track DTE update timing
+    bool last_door_open;                 // Track door status
+    unsigned long last_dte_update;       // Track DTE update timing
+    unsigned long last_avg_speed_update; // Track average speed update timing
+    float last_average_speed;            // Track average speed
+    uint32_t last_time_driven;           // Track time driven
 
     // Warning state tracking
     bool last_warning_low_fuel;
@@ -84,7 +117,7 @@ public:
     void update(VehicleData &data);
     void cycleCenterDataUp();   // MENU UP button
     void cycleCenterDataDown(); // MENU DOWN button
-    int getCenterDataMode() { return centerDataMode; }
+    CenterPage getCenterDataMode() { return getCenterPage(); }
 
     // Backlight control
     void setBrightness(int level); // 0-100 (percentage)
