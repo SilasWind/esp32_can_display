@@ -5,12 +5,13 @@
 #define CAN_RX_PIN GPIO_NUM_5
 
 // Message IDs (hex)
-#define MOTOR_5_ID 0x480   // 1152 decimal, Motor_5: Fuel consumption, overflow, etc.
-#define KOMBI_1_ID 0x320   // 800 decimal, Kombi_1: Speed, fuel level
-#define MOTOR_2_ID 0x288   // 648 decimal, Motor_2: Coolant temp, cruise control
-#define BSG_KOMBI_ID 0x470 // 1136 decimal, BSG_Kombi: Door status
-#define KOMBI_2_ID 0x420   // 1056 decimal, Kombi_2: Outside temperature
-#define KOMBI_3_ID 0x520   // 1312 decimal, Kombi_3: Odometer
+#define MOTOR_5_ID 0x480      // 1152 decimal, Motor_5: Fuel consumption, overflow, etc.
+#define KOMBI_1_ID 0x320      // 800 decimal, Kombi_1: Speed, fuel level
+#define MOTOR_2_ID 0x288      // 648 decimal, Motor_2: Coolant temp, cruise control
+#define BSG_KOMBI_ID 0x470    // 1136 decimal, BSG_Kombi: Door status
+#define KOMBI_2_ID 0x420      // 1056 decimal, Kombi_2: Outside temperature
+#define KOMBI_3_ID 0x520      // 1312 decimal, Kombi_3: Odometer
+#define STEERING_BTN_ID 0x5C1 // 1473 decimal, Lenkradtasten: Steering wheel buttons
 
 CANParser::CANParser()
 {
@@ -28,6 +29,7 @@ CANParser::CANParser()
     data.odometer = 0;
     data.average_speed = 0;
     data.time_driven = 0;
+    data.steering_button = 0;
 
     // Distance to empty tracking
     data.long_term_avg_consumption = 6.7; // Start with assumed average
@@ -104,6 +106,9 @@ void CANParser::update()
             break;
         case KOMBI_3_ID: // Kombi_3 (0x520): Odometer
             parseOdometerMessage(message);
+            break;
+        case STEERING_BTN_ID: // Lenkradtasten (0x5C1): Steering wheel buttons
+            parseSteeringButtonMessage(message);
             break;
         }
     }
@@ -234,6 +239,15 @@ void CANParser::parseCoolantTempMessage(twai_message_t &msg)
     // MO2_GRA_Soll: Cruise control set speed, bits 32-39 (byte 4), scale 1.28
     uint8_t raw_cruise = msg.data[4];
     data.cruise_set_speed = raw_cruise * 1.28; // km/h
+}
+
+void CANParser::parseSteeringButtonMessage(twai_message_t &msg)
+{
+    // Lenkradtasten (0x5C1) from vw_pq.dbc:
+    // Button value is in the first byte (msg.data[0])
+    // 0: NO_BUTTON, 6: VOLUME_UP, 7: VOLUME_DOWN, 43: STAR
+    // 26: PHONE, 40: OK, 34: MENU_UP, 35: MENU_DOWN, 10: CHANGE_SCREEN
+    data.steering_button = msg.data[0];
 }
 
 void CANParser::resetTrip()

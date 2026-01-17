@@ -39,6 +39,9 @@ struct VehicleData
     float long_term_avg_consumption; // Long-term average consumption (l/100km)
     float distance_to_empty;         // Calculated distance to empty (km)
     int consumption_samples;         // Number of valid samples collected
+
+    // Steering wheel buttons from Lenkradtasten (0x5C1)
+    uint8_t steering_button; // Current button state (0 = no button)
 };
 
 class CANParser
@@ -57,14 +60,15 @@ private:
     float time_driven_fractional; // Accumulator for fractional seconds
 
     // Parsing functions for DBC signals
-    void parseFuelMessage(twai_message_t &msg);        // Motor_5 (0x480)
-    void parseSpeedMessage(twai_message_t &msg);       // Kombi_1 (0x320)
-    void parseCoolantTempMessage(twai_message_t &msg); // Motor_2 (0x288)
-    void parseDoorStatusMessage(twai_message_t &msg);  // BSG_Kombi (0x470)
-    void parseOutsideTempMessage(twai_message_t &msg); // Kombi_2 (0x420)
-    void parseFuelLevelMessage(twai_message_t &msg);   // Kombi_1 (0x320) - already parsed
-    void parseWarningsMessage(twai_message_t &msg);    // Kombi_1 (0x320) - warnings
-    void parseOdometerMessage(twai_message_t &msg);    // Kombi_3 (0x520)
+    void parseFuelMessage(twai_message_t &msg);           // Motor_5 (0x480)
+    void parseSpeedMessage(twai_message_t &msg);          // Kombi_1 (0x320)
+    void parseCoolantTempMessage(twai_message_t &msg);    // Motor_2 (0x288)
+    void parseDoorStatusMessage(twai_message_t &msg);     // BSG_Kombi (0x470)
+    void parseOutsideTempMessage(twai_message_t &msg);    // Kombi_2 (0x420)
+    void parseFuelLevelMessage(twai_message_t &msg);      // Kombi_1 (0x320) - already parsed
+    void parseWarningsMessage(twai_message_t &msg);       // Kombi_1 (0x320) - warnings
+    void parseOdometerMessage(twai_message_t &msg);       // Kombi_3 (0x520)
+    void parseSteeringButtonMessage(twai_message_t &msg); // Lenkradtasten (0x5C1)
 
     void updateDistanceToEmpty(); // Calculate distance to empty
 
