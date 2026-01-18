@@ -65,6 +65,10 @@ private:
     unsigned long last_trip_update;
     float time_driven_fractional; // Accumulator for fractional seconds
 
+    // Odometer persistence
+    uint32_t last_saved_odometer;
+    unsigned long last_odometer_save_time;
+
     // Parsing functions for DBC signals
     void parseFuelMessage(twai_message_t &msg);           // Motor_5 (0x480)
     void parseSpeedMessage(twai_message_t &msg);          // Kombi_1 (0x320)

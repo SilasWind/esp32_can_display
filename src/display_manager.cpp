@@ -1,12 +1,43 @@
 #include "display_manager.h"
 #include "icons/Icons64.h"
 #include "icons/Icons18.h"
+#include <Preferences.h>
+#include <PNGdec.h>
+
+// Car door images
+#include "images/base.h"
+#include "images/door_fl.h"
+#include "images/door_fr.h"
+#include "images/door_rl.h"
+#include "images/door_rr.h"
+#include "images/hood.h"
+#include "images/trunk.h"
 
 // PNG decoder instance and static variables for callback
 TFT_eSPI *tft_ptr = nullptr; // Pointer to TFT instance for PNG callback
+PNG png;                     // PNG decoder instance
+int16_t png_xpos = 0;
+int16_t png_ypos = 0;
 
 #define ICONS64FONT &Icons64pt7b
 #define ICONS18FONT &Icons18pt7b
+#define MAX_IMAGE_WIDTH 120 // For 116px wide car images
+
+// PNG draw callback with transparency support
+int pngDraw(PNGDRAW *pDraw)
+{
+    uint16_t lineBuffer[MAX_IMAGE_WIDTH];
+    uint8_t maskBuffer[1 + MAX_IMAGE_WIDTH / 8];
+
+    png.getLineAsRGB565(pDraw, lineBuffer, PNG_RGB565_BIG_ENDIAN, 0xffffffff);
+
+    if (png.getAlphaMask(pDraw, maskBuffer, 255))
+    {
+        // pushMaskedImage handles transparency
+        tft_ptr->pushMaskedImage(png_xpos, png_ypos + pDraw->y, pDraw->iWidth, 1, lineBuffer, maskBuffer);
+    }
+    return 1;
+}
 
 DisplayManager::DisplayManager() : tft(TFT_eSPI()),
                                    centerValuePrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
@@ -19,7 +50,14 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
                                    timeDrivenPrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG)
 {
     centerPageIndex = 0; // Start with first page in order
-    brightness = 255;    // Default to 100%
+
+    // Load saved brightness from NVS (default to 100% if not saved)
+    Preferences prefs;
+    prefs.begin("display", true); // Read-only
+    brightness = prefs.getUInt("brightness", 255);
+    prefs.end();
+
+    Serial.printf("Loaded brightness from NVS: %d/255 (%d%%)\n", brightness, (brightness * 100) / 255);
     last_center_value = -999;
     last_center_mode = -1; // Force initial draw
     last_trip_distance = -999;
@@ -41,6 +79,14 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
     last_warning_oil_pressure = false;
     last_warning_coolant = false;
     last_warning_brake = 0;
+
+    // Door visualization state tracking
+    last_door_driver = false;
+    last_door_passenger = false;
+    last_door_rear_left = false;
+    last_door_rear_right = false;
+    last_door_hood = false;
+    last_door_trunk = false;
 
     // Display mode
     currentDisplayMode = DisplayMode::FULL; // Start in full mode
@@ -104,7 +150,13 @@ void DisplayManager::setBrightness(int level)
     brightness = (level * 255) / 100;
     ledcWrite(PWM_CHANNEL, brightness);
 
-    Serial.printf("Brightness set to %d%% (%d/255)\n", level, brightness);
+    // Save brightness to NVS
+    Preferences prefs;
+    prefs.begin("display", false); // Read-write
+    prefs.putUInt("brightness", brightness);
+    prefs.end();
+
+    Serial.printf("Brightness set to %d%% (%d/255) and saved to NVS\n", level, brightness);
 }
 
 void DisplayManager::backlightOn()
@@ -114,8 +166,7 @@ void DisplayManager::backlightOn()
 
 void DisplayManager::backlightOff()
 {
-    ledcWrite(PWM_CHANNEL, 0);
-    Serial.println("Backlight off");
+    setBrightness(0);
 }
 
 void DisplayManager::update(VehicleData &data)
@@ -134,22 +185,39 @@ void DisplayManager::update(VehicleData &data)
         {
         case DisplayMode::OFF:
             // Screen off - turn off backlight
-            backlightOff();
+            if (brightness != 0)
+            {
+                backlightOff();
+            }
             break;
 
         case DisplayMode::LIMITED:
             // Limited mode: show time, door status, and odometer only
-            backlightOn();
+            if (brightness == 0)
+            {
+                backlightOn();
+            }
             drawLimitedDisplay(data);
             break;
 
         case DisplayMode::FULL:
             // Full functionality when ignition is on
-            backlightOn();
+            if (brightness == 0)
+            {
+                backlightOn();
+            }
             drawTime();
-            drawDoorWarning(data);
+            // Only show car visualization if any door is open
             drawWarnings(data);
-            drawCenterData(data);
+            if (data.door_driver || data.door_passenger || data.door_rear_left ||
+                data.door_rear_right || data.door_hood || data.door_trunk)
+            {
+                drawCarVisualization(data);
+            }
+            else
+            {
+                drawCenterData(data);
+            }
             drawOutsideTemp(data);
             drawCruiseControl(data);
             drawTripOdometer(data);
@@ -160,7 +228,6 @@ void DisplayManager::update(VehicleData &data)
 
 void DisplayManager::drawStaticElements()
 {
-    // Golf 7 MFD style - minimal static elements
     // Display is 320x480 in portrait mode
 
     // Draw horizontal divider lines with padding
@@ -221,27 +288,6 @@ void DisplayManager::drawWarnings(VehicleData &data)
         }
         last_warning_coolant = data.warning_coolant;
     }
-
-    // Brake warning (Bremsinfo, 2-bit value)
-    // Display if non-zero
-    // if (data.warning_brake != last_warning_brake)
-    // {
-    //     tft.fillRect(warningX + spacing * 3, warningY, 34, 34, TFT_BLACK);
-    //     if (data.warning_brake > 0)
-    //     {
-    //         cruise_icon_color = TFT_RED; // Red for brake warning
-    //         png_xpos = warningX + spacing * 3;
-    //         png_ypos = warningY;
-    //         tft.startWrite();
-    //         int16_t rc = png.openFLASH((uint8_t *)brake_warning, sizeof(brake_warning), pngDraw);
-    //         if (rc == PNG_SUCCESS)
-    //         {
-    //             png.decode(NULL, 0);
-    //         }
-    //         tft.endWrite();
-    //     }
-    //     last_warning_brake = data.warning_brake;
-    // }
 }
 
 // Golf 7 MFD style layout functions
@@ -267,35 +313,6 @@ void DisplayManager::drawTime()
 
         last_hours = hours;
         last_minutes = minutes;
-    }
-}
-
-void DisplayManager::drawDoorWarning(VehicleData &data)
-{
-    // Top right: Door warning icon if any door is open
-    bool any_door_open = data.door_driver || data.door_passenger ||
-                         data.door_rear_left || data.door_rear_right ||
-                         data.door_hood || data.door_trunk;
-
-    if (any_door_open != last_door_open)
-    {
-        int iconX = 278; // Position at top right (320 - 32 - 20)
-        int iconY = 12;  // Align with time
-
-        // Clear the icon area
-        tft.fillRect(iconX - 1, iconY - 1, 34, 34, COLOR_BG);
-
-        if (any_door_open)
-        {
-            // Render door warning icon
-            tft.setFreeFont(ICONS18FONT);
-            tft.setTextColor(COLOR_WARNING, COLOR_BG);
-            tft.setCursor(iconX, iconY + 26); // Adjust Y for baseline
-            tft.printf("\u0027");             // Door warning icon
-            tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-        }
-
-        last_door_open = any_door_open;
     }
 }
 
@@ -710,49 +727,127 @@ void DisplayManager::drawLimitedDisplay(VehicleData &data)
     // Draw time at top
     drawTime();
 
-    // Draw door warning if applicable
-    drawDoorWarning(data);
+    // Draw car visualization with door overlays
+    drawCarVisualization(data);
 
     // Draw large centered odometer display
     if (data.odometer != last_odometer)
     {
-        // Center the odometer in the middle of the screen
-        tft.setFreeFont(&FreeSerifBold24pt7b);
-        tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-
-        // Clear center area
-        tft.fillRect(0, 200, 320, 80, COLOR_BG);
-
-        // Draw odometer value centered
+        tft.setFreeFont(&FreeSans12pt7b);
+        tft.setCursor(18, 467);
         char odoStr[20];
-        sprintf(odoStr, "%lu km", (unsigned long)data.odometer);
-
-        // Calculate width to center text
-        uint16_t w = tft.textWidth(odoStr);
-        int centerX = (320 - w) / 2;
-
-        tft.setCursor(centerX, 250);
-        tft.print(odoStr);
+        if (data.odometer == 0)
+        {
+            // No odometer data received yet - show placeholder in grey
+            cruisePrint.setTextColor(COLOR_TEXT_MUTED, COLOR_BG);
+            sprintf(odoStr, "     -- km");
+        }
+        else
+        {
+            cruisePrint.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+            sprintf(odoStr, "%7lu km", (unsigned long)data.odometer);
+        }
+        cruisePrint.print(odoStr);
 
         last_odometer = data.odometer;
     }
+}
 
-    // Optional: show "Ignition Off" message
-    static bool messageDrawn = false;
-    if (!messageDrawn)
+void DisplayManager::drawCarVisualization(VehicleData &data)
+{
+    // Draw car with door overlays at center of screen
+    // Base car is 116x234px, positioned at center
+    // Position: (320-116)/2 = 102, (480-234)/2 = 123
+    const int carX = 102;
+    const int carY = 123;
+
+    // Check if any door state changed
+    bool needsRedraw = (data.door_driver != last_door_driver ||
+                        data.door_passenger != last_door_passenger ||
+                        data.door_rear_left != last_door_rear_left ||
+                        data.door_rear_right != last_door_rear_right ||
+                        data.door_hood != last_door_hood ||
+                        data.door_trunk != last_door_trunk);
+
+    if (needsRedraw)
     {
-        tft.setFreeFont(&FreeSans12pt7b);
-        tft.setTextColor(COLOR_TEXT_MUTED, COLOR_BG);
+        // Set PNG position for callback
+        png_xpos = carX;
+        png_ypos = carY;
 
-        // Calculate width to center text
-        const char *msg = "Ignition Off";
-        uint16_t w = tft.textWidth(msg);
-        int centerX = (320 - w) / 2;
+        tft.startWrite();
 
-        tft.setCursor(centerX, 320);
-        tft.print(msg);
+        // Draw base car
+        int16_t rc = png.openFLASH((uint8_t *)base, sizeof(base), pngDraw);
+        if (rc == PNG_SUCCESS)
+        {
+            png.decode(NULL, 0);
+        }
 
-        messageDrawn = true;
+        // Overlay door images if doors are open
+        if (data.door_driver)
+        {
+            rc = png.openFLASH((uint8_t *)door_fl, sizeof(door_fl), pngDraw);
+            if (rc == PNG_SUCCESS)
+            {
+                png.decode(NULL, 0);
+            }
+        }
+
+        if (data.door_passenger)
+        {
+            rc = png.openFLASH((uint8_t *)door_fr, sizeof(door_fr), pngDraw);
+            if (rc == PNG_SUCCESS)
+            {
+                png.decode(NULL, 0);
+            }
+        }
+
+        if (data.door_rear_left)
+        {
+            rc = png.openFLASH((uint8_t *)door_rl, sizeof(door_rl), pngDraw);
+            if (rc == PNG_SUCCESS)
+            {
+                png.decode(NULL, 0);
+            }
+        }
+
+        if (data.door_rear_right)
+        {
+            rc = png.openFLASH((uint8_t *)door_rr, sizeof(door_rr), pngDraw);
+            if (rc == PNG_SUCCESS)
+            {
+                png.decode(NULL, 0);
+            }
+        }
+
+        if (data.door_hood)
+        {
+            rc = png.openFLASH((uint8_t *)hood, sizeof(hood), pngDraw);
+            if (rc == PNG_SUCCESS)
+            {
+                png.decode(NULL, 0);
+            }
+        }
+
+        if (data.door_trunk)
+        {
+            rc = png.openFLASH((uint8_t *)trunk, sizeof(trunk), pngDraw);
+            if (rc == PNG_SUCCESS)
+            {
+                png.decode(NULL, 0);
+            }
+        }
+
+        tft.endWrite();
+
+        // Update last values
+        last_door_driver = data.door_driver;
+        last_door_passenger = data.door_passenger;
+        last_door_rear_left = data.door_rear_left;
+        last_door_rear_right = data.door_rear_right;
+        last_door_hood = data.door_hood;
+        last_door_trunk = data.door_trunk;
     }
 }
 
@@ -777,6 +872,7 @@ DisplayManager::DisplayMode DisplayManager::determineDisplayMode(VehicleData &da
     // Check if CAN bus is active (received a message recently)
     unsigned long timeSinceLastMessage = millis() - data.last_can_message_time;
     bool canActive = (data.last_can_message_time > 0) && (timeSinceLastMessage < CAN_TIMEOUT_MS);
+    // TODO: determine the last time a ignition message was received and go to limited mode if no ignition message has been received for a while
 
     // Determine display mode based on CAN activity and ignition state
     if (!canActive)
@@ -826,6 +922,14 @@ void DisplayManager::updateDisplayMode(VehicleData &data)
             last_door_open = false;
             last_average_speed = -999;
             last_time_driven = 0;
+
+            // Reset door tracking to force car visualization redraw
+            last_door_driver = !data.door_driver;
+            last_door_passenger = !data.door_passenger;
+            last_door_rear_left = !data.door_rear_left;
+            last_door_rear_right = !data.door_rear_right;
+            last_door_hood = !data.door_hood;
+            last_door_trunk = !data.door_trunk;
         }
     }
 }

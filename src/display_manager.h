@@ -99,6 +99,14 @@ private:
     float last_average_speed;            // Track average speed
     uint32_t last_time_driven;           // Track time driven
 
+    // Door visualization state tracking
+    bool last_door_driver;
+    bool last_door_passenger;
+    bool last_door_rear_left;
+    bool last_door_rear_right;
+    bool last_door_hood;
+    bool last_door_trunk;
+
     // Warning state tracking
     bool last_warning_low_fuel;
     bool last_warning_oil_pressure;
@@ -107,18 +115,18 @@ private:
 
     // Display mode state
     DisplayMode currentDisplayMode;
-    static constexpr unsigned long CAN_TIMEOUT_MS = 5000; // 5 seconds without CAN = asleep
+    static constexpr unsigned long CAN_TIMEOUT_MS = 10000; // 10 seconds without CAN = asleep
 
     // Golf 7 MFD layout functions
     void drawStaticElements();
     void drawTime();
-    void drawDoorWarning(VehicleData &data);
     void drawWarnings(VehicleData &data);
     void drawCenterData(VehicleData &data);
     void drawOutsideTemp(VehicleData &data);
     void drawCruiseControl(VehicleData &data);
     void drawTripOdometer(VehicleData &data);
-    void drawLimitedDisplay(VehicleData &data); // Limited mode: time, door status, odometer
+    void drawLimitedDisplay(VehicleData &data);   // Limited mode: time, door status, odometer
+    void drawCarVisualization(VehicleData &data); // Car with door overlays
 
     // Menu functions
     void drawMenu();

@@ -1,4 +1,5 @@
 #include "can_parser.h"
+#include <Preferences.h>
 
 // CAN pins
 #define CAN_TX_PIN GPIO_NUM_4
@@ -27,12 +28,23 @@ CANParser::CANParser()
     data.cruise_set_speed = 0;
     data.outside_temp = 0;
     data.fuel_level = 0;
-    data.odometer = 0;
+
+    // Load saved odometer from NVS (default to 0 if not saved)
+    Preferences prefs;
+    prefs.begin("vehicle", true); // Read-only
+    data.odometer = prefs.getUInt("odometer", 0);
+    prefs.end();
+
+    Serial.printf("Loaded odometer from NVS: %u km\n", data.odometer);
     data.average_speed = 0;
     data.time_driven = 0;
     data.steering_button = 0;
     data.ignition_on = false;
     data.last_can_message_time = 0;
+
+    // Odometer persistence
+    last_saved_odometer = data.odometer;
+    last_odometer_save_time = 0;
 
     // Distance to empty tracking
     data.long_term_avg_consumption = 6.7; // Start with assumed average
@@ -324,6 +336,24 @@ void CANParser::parseOdometerMessage(twai_message_t &msg)
 
     raw_odo &= 0xFFFFF;      // Mask to 20 bits
     data.odometer = raw_odo; // km
+
+    // Save odometer to NVS periodically (every 10 km or every 60 seconds)
+    // This prevents excessive flash writes while ensuring data is preserved
+    unsigned long now = millis();
+    bool distance_threshold = (data.odometer >= last_saved_odometer + 10);
+    bool time_threshold = (last_odometer_save_time == 0 || (now - last_odometer_save_time) > 60000);
+
+    if (distance_threshold || time_threshold)
+    {
+        Preferences prefs;
+        prefs.begin("vehicle", false); // Read-write
+        prefs.putUInt("odometer", data.odometer);
+        prefs.end();
+
+        last_saved_odometer = data.odometer;
+        last_odometer_save_time = now;
+        Serial.printf("Odometer saved to NVS: %u km\n", data.odometer);
+    }
 }
 
 void CANParser::updateDistanceToEmpty()
