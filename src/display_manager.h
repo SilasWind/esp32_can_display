@@ -22,6 +22,14 @@ public:
         AvgSpeedAndTime
     };
 
+    // Display modes based on ignition and CAN bus state
+    enum class DisplayMode : uint8_t
+    {
+        OFF,     // CAN asleep and ignition off - screen off
+        LIMITED, // CAN awake but ignition off - show only time, door status, odometer
+        FULL     // Ignition on - full functionality
+    };
+
 private:
     // ===== Theme (edit these in one place) =====
     // Color values in RGB565
@@ -97,6 +105,10 @@ private:
     bool last_warning_coolant;
     uint8_t last_warning_brake;
 
+    // Display mode state
+    DisplayMode currentDisplayMode;
+    static constexpr unsigned long CAN_TIMEOUT_MS = 5000; // 5 seconds without CAN = asleep
+
     // Golf 7 MFD layout functions
     void drawStaticElements();
     void drawTime();
@@ -106,10 +118,15 @@ private:
     void drawOutsideTemp(VehicleData &data);
     void drawCruiseControl(VehicleData &data);
     void drawTripOdometer(VehicleData &data);
+    void drawLimitedDisplay(VehicleData &data); // Limited mode: time, door status, odometer
 
     // Menu functions
     void drawMenu();
     void clearScreen();
+
+    // Display mode management
+    DisplayMode determineDisplayMode(VehicleData &data);
+    void updateDisplayMode(VehicleData &data);
 
 public:
     DisplayManager();

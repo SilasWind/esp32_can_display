@@ -12,6 +12,7 @@
 #define KOMBI_2_ID 0x420      // 1056 decimal, Kombi_2: Outside temperature
 #define KOMBI_3_ID 0x520      // 1312 decimal, Kombi_3: Odometer
 #define STEERING_BTN_ID 0x5C1 // 1473 decimal, Lenkradtasten: Steering wheel buttons
+#define MZAS_STATUS_ID 0x2C3  // 707 decimal, mZAS_Status: Ignition state
 
 CANParser::CANParser()
 {
@@ -30,6 +31,8 @@ CANParser::CANParser()
     data.average_speed = 0;
     data.time_driven = 0;
     data.steering_button = 0;
+    data.ignition_on = false;
+    data.last_can_message_time = 0;
 
     // Distance to empty tracking
     data.long_term_avg_consumption = 6.7; // Start with assumed average
@@ -84,6 +87,7 @@ void CANParser::update()
     while (twai_receive(&message, pdMS_TO_TICKS(0)) == ESP_OK)
     {
         data.data_valid = true;
+        data.last_can_message_time = millis(); // Track CAN bus activity
 
         switch (message.identifier)
         {
@@ -109,6 +113,9 @@ void CANParser::update()
             break;
         case STEERING_BTN_ID: // Lenkradtasten (0x5C1): Steering wheel buttons
             parseSteeringButtonMessage(message);
+            break;
+        case MZAS_STATUS_ID: // mZAS_Status (0x2C3): Ignition state
+            parseIgnitionMessage(message);
             break;
         }
     }
@@ -347,4 +354,11 @@ void CANParser::updateDistanceToEmpty()
     {
         data.distance_to_empty = 0;
     }
+}
+
+void CANParser::parseIgnitionMessage(twai_message_t &msg)
+{
+    // mZAS_Status (0x2C3) signals from vw_pq.dbc:
+    // ZS1_ZAS_Kl_15: bit 1 (byte 0, bit 1) - Ignition state
+    data.ignition_on = (msg.data[0] >> 1) & 0x01;
 }

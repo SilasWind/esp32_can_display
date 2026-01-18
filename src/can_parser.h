@@ -42,6 +42,12 @@ struct VehicleData
 
     // Steering wheel buttons from Lenkradtasten (0x5C1)
     uint8_t steering_button; // Current button state (0 = no button)
+
+    // Ignition state from mZAS_Status (0x2C3)
+    bool ignition_on; // ZS1_ZAS_Kl_15 (ignition on/off)
+
+    // CAN bus activity tracking
+    unsigned long last_can_message_time; // Timestamp of last received message
 };
 
 class CANParser
@@ -69,6 +75,7 @@ private:
     void parseWarningsMessage(twai_message_t &msg);       // Kombi_1 (0x320) - warnings
     void parseOdometerMessage(twai_message_t &msg);       // Kombi_3 (0x520)
     void parseSteeringButtonMessage(twai_message_t &msg); // Lenkradtasten (0x5C1)
+    void parseIgnitionMessage(twai_message_t &msg);       // mZAS_Status (0x2C3)
 
     void updateDistanceToEmpty(); // Calculate distance to empty
 

@@ -42,6 +42,9 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
     last_warning_coolant = false;
     last_warning_brake = 0;
 
+    // Display mode
+    currentDisplayMode = DisplayMode::FULL; // Start in full mode
+
     // Set TFT pointer for PNG callback
     tft_ptr = &tft;
 
@@ -117,19 +120,41 @@ void DisplayManager::backlightOff()
 
 void DisplayManager::update(VehicleData &data)
 {
+    // Update display mode based on ignition and CAN bus state
+    updateDisplayMode(data);
+
     if (menuActive)
     {
         drawMenu();
     }
     else
     {
-        drawTime();
-        drawDoorWarning(data);
-        drawWarnings(data);
-        drawCenterData(data);
-        drawOutsideTemp(data);
-        drawCruiseControl(data);
-        drawTripOdometer(data);
+        // Handle different display modes
+        switch (currentDisplayMode)
+        {
+        case DisplayMode::OFF:
+            // Screen off - turn off backlight
+            backlightOff();
+            break;
+
+        case DisplayMode::LIMITED:
+            // Limited mode: show time, door status, and odometer only
+            backlightOn();
+            drawLimitedDisplay(data);
+            break;
+
+        case DisplayMode::FULL:
+            // Full functionality when ignition is on
+            backlightOn();
+            drawTime();
+            drawDoorWarning(data);
+            drawWarnings(data);
+            drawCenterData(data);
+            drawOutsideTemp(data);
+            drawCruiseControl(data);
+            drawTripOdometer(data);
+            break;
+        }
     }
 }
 
@@ -677,6 +702,60 @@ void DisplayManager::drawTripOdometer(VehicleData &data)
     }
 }
 
+void DisplayManager::drawLimitedDisplay(VehicleData &data)
+{
+    // Limited display mode: show only time, door status, and odometer
+    // This is shown when CAN is awake but ignition is off (e.g., door opened)
+
+    // Draw time at top
+    drawTime();
+
+    // Draw door warning if applicable
+    drawDoorWarning(data);
+
+    // Draw large centered odometer display
+    if (data.odometer != last_odometer)
+    {
+        // Center the odometer in the middle of the screen
+        tft.setFreeFont(&FreeSerifBold24pt7b);
+        tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+
+        // Clear center area
+        tft.fillRect(0, 200, 320, 80, COLOR_BG);
+
+        // Draw odometer value centered
+        char odoStr[20];
+        sprintf(odoStr, "%lu km", (unsigned long)data.odometer);
+
+        // Calculate width to center text
+        uint16_t w = tft.textWidth(odoStr);
+        int centerX = (320 - w) / 2;
+
+        tft.setCursor(centerX, 250);
+        tft.print(odoStr);
+
+        last_odometer = data.odometer;
+    }
+
+    // Optional: show "Ignition Off" message
+    static bool messageDrawn = false;
+    if (!messageDrawn)
+    {
+        tft.setFreeFont(&FreeSans12pt7b);
+        tft.setTextColor(COLOR_TEXT_MUTED, COLOR_BG);
+
+        // Calculate width to center text
+        const char *msg = "Ignition Off";
+        uint16_t w = tft.textWidth(msg);
+        int centerX = (320 - w) / 2;
+
+        tft.setCursor(centerX, 320);
+        tft.print(msg);
+
+        messageDrawn = true;
+    }
+}
+
 void DisplayManager::cycleCenterDataUp()
 {
     centerPageIndex = (centerPageIndex + 1) % NUM_CENTER_PAGES;
@@ -691,6 +770,64 @@ void DisplayManager::cycleCenterDataDown()
     last_center_mode = -1; // Force mode change detection
 
     Serial.printf("Center page index: %u\n", centerPageIndex);
+}
+
+DisplayManager::DisplayMode DisplayManager::determineDisplayMode(VehicleData &data)
+{
+    // Check if CAN bus is active (received a message recently)
+    unsigned long timeSinceLastMessage = millis() - data.last_can_message_time;
+    bool canActive = (data.last_can_message_time > 0) && (timeSinceLastMessage < CAN_TIMEOUT_MS);
+
+    // Determine display mode based on CAN activity and ignition state
+    if (!canActive)
+    {
+        // CAN bus asleep - screen off
+        return DisplayMode::OFF;
+    }
+    else if (!data.ignition_on)
+    {
+        // CAN awake but ignition off - limited display
+        return DisplayMode::LIMITED;
+    }
+    else
+    {
+        // Ignition on - full display
+        return DisplayMode::FULL;
+    }
+}
+
+void DisplayManager::updateDisplayMode(VehicleData &data)
+{
+    DisplayMode newMode = determineDisplayMode(data);
+
+    // If mode changed, clear screen and update
+    if (newMode != currentDisplayMode)
+    {
+        Serial.printf("Display mode changed: %d -> %d\n", (int)currentDisplayMode, (int)newMode);
+        currentDisplayMode = newMode;
+
+        // Clear screen on mode change
+        if (currentDisplayMode != DisplayMode::OFF)
+        {
+            clearScreen();
+            drawStaticElements();
+
+            // Reset all last values to force redraw
+            last_center_value = -999;
+            last_center_mode = -1;
+            last_trip_distance = -999;
+            last_cruise_speed = -999;
+            last_odometer = 0xFFFFFFFFUL;
+            last_cruise_slot_showing_odometer = false;
+            last_outside_temp = -999;
+            last_fuel_level = -999;
+            last_hours = -1;
+            last_minutes = -1;
+            last_door_open = false;
+            last_average_speed = -999;
+            last_time_driven = 0;
+        }
+    }
 }
 
 void DisplayManager::clearScreen()
