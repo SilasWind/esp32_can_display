@@ -130,7 +130,7 @@ void DisplayManager::begin()
     tft.fillScreen(COLOR_BG);
 
     tft.setFreeFont(ICONS64FONT);
-    tft.setCursor(100, 250);
+    tft.setCursor(100, 290);
     tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
     tft.printf("\u0023"); // VW logo
 
