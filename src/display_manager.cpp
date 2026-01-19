@@ -1,6 +1,7 @@
 #include "display_manager.h"
-#include "icons/Icons64.h"
-#include "icons/Icons18.h"
+#include "fonts/Icons64.h"
+#include "fonts/Icons18.h"
+#include "fonts/Roboto14.h"
 #include <Preferences.h>
 #include <PNGdec.h>
 
@@ -21,6 +22,7 @@ int16_t png_ypos = 0;
 
 #define ICONS64FONT &Icons64pt7b
 #define ICONS18FONT &Icons18pt7b
+#define ROBOTO14FONT &__Roboto_Regular14pt8b
 #define MAX_IMAGE_WIDTH 120 // For 116px wide car images
 
 // PNG draw callback with transparency support
@@ -364,7 +366,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
         break;
     case CenterPage::CoolantTemp:
         value = data.coolant_temp;
-        label = "Kuhlmittel";
+        label = "Kühlmittel";
         unit = "°C";
         break;
     case CenterPage::AvgSpeedAndTime:
@@ -494,7 +496,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
         // Draw label (small, top) - only if mode changed
         if (modeChanged)
         {
-            tft.setFreeFont(&FreeSans12pt7b);
+            tft.setFreeFont(&__Roboto_Regular14pt8b);
             tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
             tft.setTextDatum(TC_DATUM);      // Top-center alignment
             tft.drawString(label, 160, 110); // Centered at x=160 (half of 320)
@@ -504,7 +506,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
         // Switch to built-in font 8 (monospace) with large text size
         tft.setFreeFont(NULL); // Use built-in font
         tft.setTextFont(8);    // Font 8 - large and monospace
-        tft.setTextSize(1);    // 1x size for emphasis
+        tft.setTextSize(1);
         tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
         tft.setTextDatum(MC_DATUM); // Middle-center alignment
 
@@ -555,18 +557,18 @@ void DisplayManager::drawCenterData(VehicleData &data)
             tft.fillRect(70, 345, 180, 40, COLOR_BG); // Clear fuel level area with more space
 
             // Draw gas pump icon
-            int iconX = 105;
+            int iconX = 100;
             int iconY = 365;
             tft.setFreeFont(ICONS18FONT);
-            tft.setCursor(iconX, iconY + 14); // Adjust Y for baseline
-            tft.printf("\u0021");             // Gas pump icon
+            tft.setCursor(iconX, iconY + 9); // Adjust Y for baseline
+            tft.printf("\u0021");            // Gas pump icon
 
             // Draw fuel level text next to icon
             tft.setFreeFont(&FreeSans12pt7b);
             tft.setTextDatum(TL_DATUM);
             char fuelStr[20];
             sprintf(fuelStr, "%.1f l", data.fuel_level);
-            tft.drawString(fuelStr, iconX + 40, 355);
+            tft.drawString(fuelStr, iconX + 41, 350);
 
             last_fuel_level = data.fuel_level;
         }
