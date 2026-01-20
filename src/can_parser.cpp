@@ -1,8 +1,9 @@
 #include "can_parser.h"
 #include <Preferences.h>
+#include <Arduino.h>
 
 // CAN pins
-#define CAN_TX_PIN GPIO_NUM_4
+#define CAN_TX_PIN GPIO_NUM_4 // Not used in listen-only mode (dummy pin)
 #define CAN_RX_PIN GPIO_NUM_5
 
 // Message IDs (hex)
@@ -64,7 +65,7 @@ void CANParser::begin()
     twai_general_config_t g_config = TWAI_GENERAL_CONFIG_DEFAULT(
         CAN_TX_PIN,
         CAN_RX_PIN,
-        TWAI_MODE_NORMAL);
+        TWAI_MODE_LISTEN_ONLY);
 
     twai_timing_config_t t_config = TWAI_TIMING_CONFIG_500KBITS();
     twai_filter_config_t f_config = TWAI_FILTER_CONFIG_ACCEPT_ALL();
