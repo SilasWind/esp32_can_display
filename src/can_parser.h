@@ -69,6 +69,11 @@ private:
     uint32_t last_saved_odometer;
     unsigned long last_odometer_save_time;
 
+    // CAN message logging
+    bool loggingEnabled;
+    unsigned long startTime;
+    void logCANMessage(const twai_message_t &msg);
+
     // Parsing functions for DBC signals
     void parseFuelMessage(twai_message_t &msg);           // Motor_5 (0x480)
     void parseSpeedMessage(twai_message_t &msg);          // Kombi_1 (0x320)
@@ -89,6 +94,9 @@ public:
     void update();
     VehicleData getData() { return data; }
     void resetTrip();
+    void enableLogging();
+    void disableLogging();
+    bool isLogging() { return loggingEnabled; }
 };
 
 #endif

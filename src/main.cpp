@@ -40,6 +40,12 @@ void setup()
     Serial.println("Initializing CAN...");
     canParser.begin();
 
+    // Optional: Enable CAN message logging to Serial
+    // Uncomment to log all CAN messages in candump format
+    // You can redirect serial output to a file on your computer:
+    // platformio device monitor > canlog.txt
+    canParser.enableLogging();
+
     Serial.println("Setup complete!");
     Serial.println("Backlight: 100% (default)");
 }

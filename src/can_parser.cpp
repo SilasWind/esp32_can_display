@@ -30,6 +30,10 @@ CANParser::CANParser()
     data.outside_temp = 0;
     data.fuel_level = 0;
 
+    // Initialize logging
+    loggingEnabled = false;
+    startTime = 0;
+
     // Load saved odometer from NVS (default to 0 if not saved)
     Preferences prefs;
     prefs.begin("vehicle", true); // Read-only
@@ -90,6 +94,9 @@ void CANParser::begin()
     {
         Serial.println("✗ Failed to start CAN");
     }
+
+    // Record start time for logging timestamps
+    startTime = micros();
 }
 
 void CANParser::update()
@@ -101,6 +108,12 @@ void CANParser::update()
     {
         data.data_valid = true;
         data.last_can_message_time = millis(); // Track CAN bus activity
+
+        // Log message if logging is enabled
+        if (loggingEnabled)
+        {
+            logCANMessage(message);
+        }
 
         switch (message.identifier)
         {
@@ -392,4 +405,40 @@ void CANParser::parseIgnitionMessage(twai_message_t &msg)
     // mZAS_Status (0x2C3) signals from vw_pq.dbc:
     // ZS1_ZAS_Kl_15: bit 1 (byte 0, bit 1) - Ignition state
     data.ignition_on = (msg.data[0] >> 1) & 0x01;
+}
+
+void CANParser::enableLogging()
+{
+    if (loggingEnabled)
+    {
+        return;
+    }
+
+    loggingEnabled = true;
+    startTime = micros(); // Reset start time when logging begins
+}
+
+void CANParser::disableLogging()
+{
+    loggingEnabled = false;
+}
+
+void CANParser::logCANMessage(const twai_message_t &msg)
+{
+    // Calculate timestamp in seconds.microseconds format
+    unsigned long currentTime = micros();
+    unsigned long elapsed = currentTime - startTime;
+    unsigned long seconds = elapsed / 1000000;
+    unsigned long microseconds = elapsed % 1000000;
+
+    // Format: (0000003639.017900) can0 550#000000
+    Serial.printf("(%010lu.%06lu) can0 %03lX#", seconds, microseconds, msg.identifier);
+
+    // Append data bytes
+    for (int i = 0; i < msg.data_length_code; i++)
+    {
+        Serial.printf("%02X", msg.data[i]);
+    }
+
+    Serial.println();
 }
