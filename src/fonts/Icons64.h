@@ -1962,7 +1962,7 @@ const uint8_t Icons64pt7b_Bitmap[] PROGMEM = {
 }; // 1954 bytes
 
 const GFXglyph Icons64pt7b_Glyphs[] PROGMEM = {
-    {0, 125, 125, 125, 0, -116}, // char '#' 0x23 (35)
+    {0, 125, 125, 125, 0, -116}, // char '#' 0x23 (35) VW Logo
 }; // 9 bytes
 
 const GFXfont Icons64pt7b PROGMEM = {(uint8_t *)Icons64pt7b_Bitmap, (GFXglyph *)Icons64pt7b_Glyphs, 35, 35, 125};
