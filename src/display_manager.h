@@ -77,7 +77,8 @@ private:
     bool menuNeedsRedraw;
 
     // Backlight control
-    int brightness; // 0-255
+    int brightness;      // Current brightness 0-255
+    int savedBrightness; // User's preferred brightness 0-255 (restored when turning on)
     const int PWM_CHANNEL = 0;
     const int PWM_FREQ = 5000;
     const int PWM_RESOLUTION = 8; // 8-bit (0-255)
@@ -106,6 +107,7 @@ private:
     bool last_door_rear_right;
     bool last_door_hood;
     bool last_door_trunk;
+    bool last_car_visualization_shown; // Track if car visualization was drawn in last frame
 
     // Warning state tracking
     bool last_warning_low_fuel;

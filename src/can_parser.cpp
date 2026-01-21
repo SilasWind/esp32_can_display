@@ -198,7 +198,7 @@ void CANParser::parseFuelMessage(twai_message_t &msg)
     // Motor_5 (0x480) signals from vw_pq.dbc:
     // MO5_Verbrauch: Fuel consumption counter (15-bit, µl), bits 16-30
     // MO5_UeberlVerb: Consumption counter overflow, bit 31
-    uint16_t fuel_counter = ((msg.data[3] << 7) | (msg.data[2] >> 1)) & 0x7FFF;
+    uint16_t fuel_counter = msg.data[2] | ((msg.data[3] & 0x7F) << 8);
     bool overflow_flag = (msg.data[3] >> 7) & 0x01;
 
     unsigned long now = micros();

@@ -56,7 +56,8 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
     // Load saved brightness from NVS (default to 100% if not saved)
     Preferences prefs;
     prefs.begin("display", true); // Read-only
-    brightness = prefs.getUInt("brightness", 255);
+    savedBrightness = prefs.getUInt("brightness", 255);
+    brightness = savedBrightness;
     prefs.end();
 
     Serial.printf("Loaded brightness from NVS: %d/255 (%d%%)\n", brightness, (brightness * 100) / 255);
@@ -89,6 +90,7 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
     last_door_rear_right = false;
     last_door_hood = false;
     last_door_trunk = false;
+    last_car_visualization_shown = false;
 
     // Display mode
     currentDisplayMode = DisplayMode::FULL; // Start in full mode
@@ -150,6 +152,7 @@ void DisplayManager::setBrightness(int level)
         level = 100;
 
     brightness = (level * 255) / 100;
+    savedBrightness = brightness; // Remember user's preference
     ledcWrite(PWM_CHANNEL, brightness);
 
     // Save brightness to NVS
@@ -163,12 +166,16 @@ void DisplayManager::setBrightness(int level)
 
 void DisplayManager::backlightOn()
 {
-    setBrightness(100);
+    // Restore user's preferred brightness
+    brightness = savedBrightness;
+    ledcWrite(PWM_CHANNEL, brightness);
 }
 
 void DisplayManager::backlightOff()
 {
-    setBrightness(0);
+    // Turn off backlight but preserve user's brightness preference
+    brightness = 0;
+    ledcWrite(PWM_CHANNEL, 0);
 }
 
 void DisplayManager::update(VehicleData &data)
@@ -211,13 +218,28 @@ void DisplayManager::update(VehicleData &data)
             drawTime();
             // Only show car visualization if any door is open
             drawWarnings(data);
-            if (data.door_driver || data.door_passenger || data.door_rear_left ||
-                data.door_rear_right || data.door_hood || data.door_trunk)
+            bool anyDoorOpen = data.door_driver || data.door_passenger || data.door_rear_left ||
+                               data.door_rear_right || data.door_hood || data.door_trunk;
+
+            if (anyDoorOpen)
             {
                 drawCarVisualization(data);
+                last_car_visualization_shown = true;
             }
             else
             {
+                // Clear car visualization area if it was shown last frame
+                if (last_car_visualization_shown)
+                {
+                    const int carX = 102;
+                    const int carY = 123;
+                    const int carW = 116;
+                    const int carH = 234;
+                    tft.fillRect(carX, carY, carW, carH, COLOR_BG);
+                    last_car_visualization_shown = false;
+                    // Force redraw of center data
+                    last_center_mode = -1;
+                }
                 drawCenterData(data);
             }
             drawOutsideTemp(data);
@@ -732,7 +754,6 @@ void DisplayManager::drawLimitedDisplay(VehicleData &data)
     // Draw car visualization with door overlays
     drawCarVisualization(data);
 
-    // Draw large centered odometer display
     if (data.odometer != last_odometer)
     {
         tft.setFreeFont(&FreeSans12pt7b);
@@ -753,6 +774,7 @@ void DisplayManager::drawLimitedDisplay(VehicleData &data)
 
         last_odometer = data.odometer;
     }
+    drawTripOdometer(data);
 }
 
 void DisplayManager::drawCarVisualization(VehicleData &data)
@@ -932,6 +954,7 @@ void DisplayManager::updateDisplayMode(VehicleData &data)
             last_door_rear_right = !data.door_rear_right;
             last_door_hood = !data.door_hood;
             last_door_trunk = !data.door_trunk;
+            last_car_visualization_shown = false;
         }
     }
 }
