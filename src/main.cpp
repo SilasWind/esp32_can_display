@@ -22,7 +22,7 @@ ButtonManager buttons;
 // Button debouncing for CAN steering wheel buttons
 uint8_t lastSteeringButton = SW_BTN_NO_BUTTON;
 unsigned long lastButtonTime = 0;
-const unsigned long BUTTON_DEBOUNCE_MS = 200;
+const unsigned long BUTTON_DEBOUNCE_MS = 50;
 
 void setup()
 {
@@ -40,11 +40,7 @@ void setup()
     Serial.println("Initializing CAN...");
     canParser.begin();
 
-    // Optional: Enable CAN message logging to Serial
-    // Uncomment to log all CAN messages in candump format
-    // You can redirect serial output to a file on your computer:
-    // platformio device monitor > canlog.txt
-    canParser.enableLogging();
+    // canParser.enableLogging();
 
     Serial.println("Setup complete!");
     Serial.println("Backlight: 100% (default)");
@@ -179,7 +175,4 @@ void loop()
         canParser.resetTrip();
         Serial.println("CONFIRM long press → Trip reset!");
     }
-
-    // Small delay to prevent overwhelming the display
-    delay(100);
 }

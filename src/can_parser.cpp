@@ -105,7 +105,7 @@ void CANParser::update()
 
     // Limit messages processed per update to avoid blocking the display
     // Real car CAN buses can have 200-500 msgs/sec; process max 100 per loop
-    const int MAX_MESSAGES_PER_UPDATE = 100;
+    const int MAX_MESSAGES_PER_UPDATE = 32;
     int messages_processed = 0;
 
     // Read available messages (with limit)
