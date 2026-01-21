@@ -103,9 +103,16 @@ void CANParser::update()
 {
     twai_message_t message;
 
-    // Read all available messages
-    while (twai_receive(&message, pdMS_TO_TICKS(0)) == ESP_OK)
+    // Limit messages processed per update to avoid blocking the display
+    // Real car CAN buses can have 200-500 msgs/sec; process max 100 per loop
+    const int MAX_MESSAGES_PER_UPDATE = 100;
+    int messages_processed = 0;
+
+    // Read available messages (with limit)
+    while (messages_processed < MAX_MESSAGES_PER_UPDATE &&
+           twai_receive(&message, pdMS_TO_TICKS(0)) == ESP_OK)
     {
+        messages_processed++;
         data.data_valid = true;
         data.last_can_message_time = millis(); // Track CAN bus activity
 
