@@ -46,6 +46,15 @@ struct VehicleData
     // Ignition state from mZAS_Status (0x2C3)
     bool ignition_on; // ZS1_ZAS_Kl_15 (ignition on/off)
 
+    // Oil temperature from Motor_7 (0x555)
+    float oil_temp; // MO7_Oeltemperatur (°C)
+
+    // Low beam status from Licht_1 (0x531)
+    bool low_beam_on; // LIA_Abblendlicht (low beam on/off)
+
+    // Washer fluid warning from Kombi_k1 (0x621)
+    bool warning_washer_fluid; // KO1_WaschWasser (washer fluid warning)
+
     // CAN bus activity tracking
     unsigned long last_can_message_time; // Timestamp of last received message
 };
@@ -85,6 +94,9 @@ private:
     void parseOdometerMessage(twai_message_t &msg);       // Kombi_3 (0x520)
     void parseSteeringButtonMessage(twai_message_t &msg); // Lenkradtasten (0x5C1)
     void parseIgnitionMessage(twai_message_t &msg);       // mZAS_Status (0x2C3)
+    void parseOilTempMessage(twai_message_t &msg);        // Motor_7 (0x555)
+    void parseLowBeamMessage(twai_message_t &msg);        // Licht_1 (0x531)
+    void parseWasherFluidMessage(twai_message_t &msg);    // Kombi_k1 (0x621)
 
     void updateDistanceToEmpty(); // Calculate distance to empty
 

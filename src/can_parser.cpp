@@ -15,6 +15,9 @@
 #define KOMBI_3_ID 0x520      // 1312 decimal, Kombi_3: Odometer
 #define STEERING_BTN_ID 0x5C1 // 1473 decimal, Lenkradtasten: Steering wheel buttons
 #define MZAS_STATUS_ID 0x2C3  // 707 decimal, mZAS_Status: Ignition state
+#define MOTOR_7_ID 0x555      // 1365 decimal, Motor_7: Oil temperature
+#define LICHT_1_ID 0x531      // 1329 decimal, Licht_1: Light status
+#define KOMBI_K1_ID 0x621     // 1569 decimal, Kombi_k1: Washer fluid warning
 
 CANParser::CANParser()
 {
@@ -45,6 +48,9 @@ CANParser::CANParser()
     data.time_driven = 0;
     data.steering_button = 0;
     data.ignition_on = false;
+    data.oil_temp = 0;
+    data.low_beam_on = false;
+    data.warning_washer_fluid = false;
     data.last_can_message_time = 0;
 
     // Odometer persistence
@@ -149,6 +155,15 @@ void CANParser::update()
             break;
         case MZAS_STATUS_ID: // mZAS_Status (0x2C3): Ignition state
             parseIgnitionMessage(message);
+            break;
+        case MOTOR_7_ID: // Motor_7 (0x555): Oil temperature
+            parseOilTempMessage(message);
+            break;
+        case LICHT_1_ID: // Licht_1 (0x531): Low beam status
+            parseLowBeamMessage(message);
+            break;
+        case KOMBI_K1_ID: // Kombi_k1 (0x621): Washer fluid warning
+            parseWasherFluidMessage(message);
             break;
         }
     }
@@ -412,6 +427,32 @@ void CANParser::parseIgnitionMessage(twai_message_t &msg)
     // mZAS_Status (0x2C3) signals from vw_pq.dbc:
     // ZS1_ZAS_Kl_15: bit 1 (byte 0, bit 1) - Ignition state
     data.ignition_on = (msg.data[0] >> 1) & 0x01;
+}
+
+void CANParser::parseOilTempMessage(twai_message_t &msg)
+{
+    // Motor_7 (0x555) signals from vw_pq.dbc:
+    // MO7_Oeltemperatur: 56|8@1+ (1,-60) [-58|194] "Unit_DegreCelsi"
+    // Bit 56, 8 bits (byte 7), scale 1, offset -60
+    uint8_t raw_temp = msg.data[7];
+    data.oil_temp = raw_temp - 60; // °C
+}
+
+void CANParser::parseLowBeamMessage(twai_message_t &msg)
+{
+    // Licht_1 (0x531) signals from vw_pq.dbc:
+    // LIA_Abblendlicht: 1|1@1+ (1,0) [0|1]
+    // Bit 1 (byte 0, bit 1)
+    // VAL_: 1 "Kl56b_ein" (on), 0 "aus" (off)
+    data.low_beam_on = (msg.data[0] >> 1) & 0x01;
+}
+
+void CANParser::parseWasherFluidMessage(twai_message_t &msg)
+{
+    // Kombi_k1 (0x621) signals from vw_pq.dbc:
+    // KO1_WaschWasser: 2|1@1+ (1,0) [0|1]
+    // Bit 2 (byte 0, bit 2)
+    data.warning_washer_fluid = (msg.data[0] >> 2) & 0x01;
 }
 
 void CANParser::enableLogging()

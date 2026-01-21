@@ -1,7 +1,9 @@
 #include "display_manager.h"
 #include "fonts/Icons64.h"
+#include "fonts/Icons24.h"
 #include "fonts/Icons18.h"
 #include "fonts/Roboto14.h"
+#include "fonts/FreeSans24.h"
 #include <Preferences.h>
 #include <PNGdec.h>
 
@@ -21,8 +23,10 @@ int16_t png_xpos = 0;
 int16_t png_ypos = 0;
 
 #define ICONS64FONT &Icons64pt7b
+#define ICONS24FONT &Icons24pt7b
 #define ICONS18FONT &Icons18pt7b
 #define ROBOTO14FONT &__Roboto_Regular14pt8b
+#define FREESANS24FONT &NewFreeSans24pt7b
 #define MAX_IMAGE_WIDTH 120 // For 116px wide car images
 
 // PNG draw callback with transparency support
@@ -76,11 +80,15 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
     last_avg_speed_update = 0;
     last_average_speed = -999;
     last_time_driven = 0;
+    last_coolant_temp = -999;
+    last_oil_temp = -999;
 
     // Warning state tracking
     last_warning_low_fuel = false;
     last_warning_oil_pressure = false;
     last_warning_coolant = false;
+    last_warning_washer_fluid = false;
+    last_low_beam_on = false;
     last_warning_brake = 0;
 
     // Door visualization state tracking
@@ -192,24 +200,25 @@ void DisplayManager::update(VehicleData &data)
         // Handle different display modes
         switch (currentDisplayMode)
         {
-        case DisplayMode::OFF:
-            // Screen off - turn off backlight
-            if (brightness != 0)
-            {
-                backlightOff();
-            }
-            break;
+        // case DisplayMode::OFF:
+        //     // Screen off - turn off backlight
+        //     if (brightness != 0)
+        //     {
+        //         backlightOff();
+        //     }
+        //     break;
 
-        case DisplayMode::LIMITED:
-            // Limited mode: show time, door status, and odometer only
-            if (brightness == 0)
-            {
-                backlightOn();
-            }
-            drawLimitedDisplay(data);
-            break;
+        // case DisplayMode::LIMITED:
+        //     // Limited mode: show time, door status, and odometer only
+        //     if (brightness == 0)
+        //     {
+        //         backlightOn();
+        //     }
+        //     drawLimitedDisplay(data);
+        //     break;
 
-        case DisplayMode::FULL:
+        // case DisplayMode::FULL:
+        default:
             // Full functionality when ignition is on
             if (brightness == 0)
             {
@@ -265,35 +274,19 @@ void DisplayManager::drawWarnings(VehicleData &data)
     // Display warnings at the very top of the screen
     // Icons are 32x32, positioned to not overlap door warning at (268, 12)
     int warningY = 12;  // Top position (moved down 10px)
-    int warningX = 150; // Starting X position (moved to middle)
+    int warningX = 110; // Starting X position (moved to middle)
     int spacing = 40;   // Space between 32x32 icons (32 + 8px gap)
-
-    // Low fuel warning (Tankwarnung)
-    if (data.warning_low_fuel != last_warning_low_fuel)
-    {
-        tft.fillRect(warningX, warningY, 34, 34, COLOR_BG);
-        if (data.warning_low_fuel)
-        {
-            tft.setTextColor(COLOR_CAUTION, COLOR_BG);
-            tft.setFreeFont(ICONS18FONT);
-            tft.setCursor(warningX, warningY + 26); // Adjust Y for baseline
-            tft.printf("\u0021");                   // Gas pump icon
-            tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-        }
-        last_warning_low_fuel = data.warning_low_fuel;
-    }
 
     // Oil pressure warning (Dynamische_Oeldruckwarnung)
     if (data.warning_oil_pressure != last_warning_oil_pressure)
     {
-        tft.fillRect(warningX + spacing, warningY, 34, 34, COLOR_BG);
+        tft.fillRect(warningX, warningY, 34, 34, COLOR_BG);
         if (data.warning_oil_pressure)
         {
             tft.setTextColor(COLOR_WARNING, COLOR_BG);
             tft.setFreeFont(ICONS18FONT);
-            tft.setCursor(warningX + spacing, warningY + 30); // Adjust Y for baseline
-            tft.printf("\u0026");                             // Oil pressure icon
-            tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+            tft.setCursor(warningX, warningY + 30); // Adjust Y for baseline
+            tft.printf("\u0026");                   // Oil pressure icon
         }
         last_warning_oil_pressure = data.warning_oil_pressure;
     }
@@ -301,20 +294,61 @@ void DisplayManager::drawWarnings(VehicleData &data)
     // Coolant warning (Kuehlmittelmangel)
     if (data.warning_coolant != last_warning_coolant)
     {
-        tft.fillRect(warningX + spacing * 2, warningY, 34, 34, COLOR_BG);
+        tft.fillRect(warningX + spacing, warningY, 34, 34, COLOR_BG);
         if (data.warning_coolant)
         {
             tft.setTextColor(COLOR_WARNING, COLOR_BG);
             tft.setFreeFont(ICONS18FONT);
-            tft.setCursor(warningX + spacing * 2, warningY + 30); // Adjust Y for baseline
-            tft.printf("\u0022");                                 // Coolant icon
-            tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+            tft.setCursor(warningX + spacing, warningY + 30); // Adjust Y for baseline
+            tft.printf("\u0022");                             // Coolant icon
         }
         last_warning_coolant = data.warning_coolant;
     }
-}
 
-// Golf 7 MFD style layout functions
+    // Low washer fluid warning (WaschWasser)
+    if (data.warning_washer_fluid != last_warning_washer_fluid)
+    {
+        tft.fillRect(warningX + spacing * 2, warningY, 34, 34, COLOR_BG);
+        if (data.warning_washer_fluid)
+        {
+            tft.setTextColor(COLOR_CAUTION, COLOR_BG);
+            tft.setFreeFont(ICONS18FONT);
+            tft.setCursor(warningX + spacing * 2, warningY + 26); // Adjust Y for baseline
+            tft.printf("\u002E");                                 // Washer fluid warning
+        }
+        last_warning_washer_fluid = data.warning_washer_fluid;
+    }
+
+    // Low fuel warning (Tankwarnung)
+    if (data.warning_low_fuel != last_warning_low_fuel)
+    {
+        tft.fillRect(warningX + spacing * 3, warningY, 34, 34, COLOR_BG);
+        if (data.warning_low_fuel)
+        {
+            tft.setTextColor(COLOR_CAUTION, COLOR_BG);
+            tft.setFreeFont(ICONS18FONT);
+            tft.setCursor(warningX + spacing * 3, warningY + 26); // Adjust Y for baseline
+            tft.printf("\u0021");                                 // Gas pump icon
+        }
+        last_warning_low_fuel = data.warning_low_fuel;
+    }
+
+    // Low beam info (Abblendlicht)
+    if (data.low_beam_on != last_low_beam_on)
+    {
+        tft.fillRect(warningX + spacing * 4, warningY, 34, 34, COLOR_BG);
+        if (data.low_beam_on)
+        {
+            tft.setTextColor(COLOR_INFO, COLOR_BG);
+            tft.setFreeFont(ICONS18FONT);
+            tft.setCursor(warningX + spacing * 4, warningY + 30); // Adjust Y for baseline
+            tft.printf("\u002D");                                 // Low beam icon
+            tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+        }
+        last_low_beam_on = data.low_beam_on;
+    }
+    tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+}
 
 void DisplayManager::drawTime()
 {
@@ -348,7 +382,7 @@ DisplayManager::CenterPage DisplayManager::getCenterPage() const
         CenterPage::InstantConsumption,
         CenterPage::AverageConsumption,
         CenterPage::DistanceToEmpty,
-        CenterPage::CoolantTemp,
+        CenterPage::Temperatures,
         CenterPage::AvgSpeedAndTime,
     };
     return kOrder[centerPageIndex % NUM_CENTER_PAGES];
@@ -386,13 +420,98 @@ void DisplayManager::drawCenterData(VehicleData &data)
         label = "Reichweite";
         unit = "km";
         break;
-    case CenterPage::CoolantTemp:
-        value = data.coolant_temp;
-        label = "Kühlmittel";
-        unit = "°C";
+    case CenterPage::Temperatures:
         break;
     case CenterPage::AvgSpeedAndTime:
         break;
+    }
+
+    // Special handling for Temperatures
+    if (mode == CenterPage::Temperatures)
+    {
+        bool modeChanged = ((int)mode != last_center_mode);
+        bool coolantChanged = abs(data.coolant_temp - last_coolant_temp) > 0.5;
+        bool oilChanged = abs(data.oil_temp - last_oil_temp) > 0.5;
+
+        if (modeChanged || coolantChanged || oilChanged)
+        {
+            if (modeChanged)
+            {
+                tft.fillRect(10, 75, 300, 310, COLOR_BG); // Clear entire center area
+            }
+
+            // Draw coolant temperature section (top half)
+            int coolantY = 180;
+
+            // Always draw icon when mode changed
+            if (modeChanged)
+            {
+                tft.setFreeFont(ICONS24FONT);
+                tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+                tft.setCursor(70, coolantY + 4);
+                tft.printf("\u002B"); // Coolant icon
+            }
+
+            // Draw coolant temperature value
+            if (modeChanged || coolantChanged)
+            {
+                char coolantStr[20];
+                tft.setFreeFont(FREESANS24FONT);
+
+                if (data.coolant_temp < -20.0)
+                {
+                    sprintf(coolantStr, "-- °C");
+                }
+                else
+                {
+                    sprintf(coolantStr, "%.0f °C", data.coolant_temp);
+                }
+
+                tft.setCursor(130, coolantY);
+                avgSpeedPrint.print(coolantStr);
+            }
+
+            // Draw oil temperature section (bottom half)
+            int oilY = 300;
+
+            // Always draw icon when mode changed
+            if (modeChanged)
+            {
+                tft.setFreeFont(ICONS24FONT);
+                tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+                tft.setCursor(70, oilY + 2);
+                tft.printf("\u0026"); // Oil pressure/oil icon
+            }
+
+            // Draw oil temperature value
+            if (modeChanged || oilChanged)
+            {
+                char oilStr[20];
+                tft.setFreeFont(FREESANS24FONT);
+
+                if (data.oil_temp < -20.0)
+                {
+                    sprintf(oilStr, "-- °C");
+                }
+                else
+                {
+                    sprintf(oilStr, "%.0f °C", data.oil_temp);
+                }
+
+                tft.setCursor(130, oilY);
+                timeDrivenPrint.print(oilStr);
+            }
+
+            // Update last values after drawing
+            last_coolant_temp = data.coolant_temp;
+            last_oil_temp = data.oil_temp;
+            last_center_mode = (int)mode;
+
+            // Reset text datum to default
+            tft.setTextDatum(TL_DATUM);
+        }
+
+        return; // Skip the standard drawing logic below
     }
 
     // Special handling for AvgSpeedAndTime
@@ -434,7 +553,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
             // Always draw icon when mode changed
             if (modeChanged)
             {
-                tft.setFreeFont(ICONS18FONT);
+                tft.setFreeFont(ICONS24FONT);
                 tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
                 tft.setCursor(70, avgSpeedY + 4);
                 tft.printf("\u0029"); // Average icon
@@ -444,9 +563,9 @@ void DisplayManager::drawCenterData(VehicleData &data)
             if (modeChanged || avgSpeedChanged)
             {
                 char avgSpeedStr[20];
-                tft.setFreeFont(&FreeSans24pt7b);
+                tft.setFreeFont(FREESANS24FONT);
                 sprintf(avgSpeedStr, "%.0f km/h", data.average_speed);
-                tft.setCursor(110, avgSpeedY);
+                tft.setCursor(130, avgSpeedY);
                 avgSpeedPrint.print(avgSpeedStr);
             }
 
@@ -456,7 +575,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
             // Always draw icon when mode changed
             if (modeChanged)
             {
-                tft.setFreeFont(ICONS18FONT);
+                tft.setFreeFont(ICONS24FONT);
                 tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
                 tft.setCursor(70, timeY + 2);
                 tft.printf("\u0024"); // Time icon
@@ -470,9 +589,9 @@ void DisplayManager::drawCenterData(VehicleData &data)
                 uint32_t minutes = (data.time_driven % 3600) / 60;
 
                 char timeStr[20];
-                tft.setFreeFont(&FreeSans24pt7b);
+                tft.setFreeFont(FREESANS24FONT);
                 sprintf(timeStr, "%u:%02u h", hours, minutes);
-                tft.setCursor(110, timeY);
+                tft.setCursor(130, timeY);
                 timeDrivenPrint.print(timeStr);
             }
 
@@ -628,7 +747,7 @@ void DisplayManager::drawOutsideTemp(VehicleData &data)
         }
 
         // Draw temperature text
-        tft.setFreeFont(&FreeSans12pt7b);
+        tft.setFreeFont(ROBOTO14FONT);
         tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
         tft.setTextDatum(TC_DATUM); // Top-center alignment
 
@@ -636,7 +755,7 @@ void DisplayManager::drawOutsideTemp(VehicleData &data)
         sprintf(tempStr, "%.1f°C", outside_temp);
         // Adjust position based on whether snowflake is shown
         int textX = showSnowflake ? 175 : 160;
-        tft.drawString(tempStr, textX, 400);
+        tft.drawString(tempStr, textX, 395);
         tft.setTextDatum(TL_DATUM); // Reset to top-left
 
         last_outside_temp = outside_temp;
@@ -946,6 +1065,8 @@ void DisplayManager::updateDisplayMode(VehicleData &data)
             last_door_open = false;
             last_average_speed = -999;
             last_time_driven = 0;
+            last_coolant_temp = -999;
+            last_oil_temp = -999;
 
             // Reset door tracking to force car visualization redraw
             last_door_driver = !data.door_driver;
@@ -1016,6 +1137,8 @@ void DisplayManager::toggleMenu()
         last_warning_oil_pressure = !last_warning_oil_pressure;
         last_warning_coolant = !last_warning_coolant;
         last_warning_brake = 255;
+        last_coolant_temp = -999;
+        last_oil_temp = -999;
     }
 }
 

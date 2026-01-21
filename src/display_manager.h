@@ -18,7 +18,7 @@ public:
         InstantConsumption,
         AverageConsumption,
         DistanceToEmpty,
-        CoolantTemp,
+        Temperatures,
         AvgSpeedAndTime
     };
 
@@ -39,6 +39,7 @@ private:
     static constexpr uint16_t COLOR_DIVIDER = TFT_LIGHTGREY;
     static constexpr uint16_t COLOR_WARNING = TFT_RED;
     static constexpr uint16_t COLOR_CAUTION = TFT_YELLOW;
+    static constexpr uint16_t COLOR_INFO = TFT_GREEN;
     static constexpr uint16_t COLOR_HIGHLIGHT_BG = TFT_DARKGREY;
     static constexpr uint16_t COLOR_DISABLED = TFT_DARKGREY;
 
@@ -99,6 +100,8 @@ private:
     unsigned long last_avg_speed_update; // Track average speed update timing
     float last_average_speed;            // Track average speed
     uint32_t last_time_driven;           // Track time driven
+    float last_coolant_temp;             // Track coolant temperature
+    float last_oil_temp;                 // Track oil temperature
 
     // Door visualization state tracking
     bool last_door_driver;
@@ -113,6 +116,8 @@ private:
     bool last_warning_low_fuel;
     bool last_warning_oil_pressure;
     bool last_warning_coolant;
+    bool last_warning_washer_fluid;
+    bool last_low_beam_on;
     uint8_t last_warning_brake;
 
     // Display mode state
