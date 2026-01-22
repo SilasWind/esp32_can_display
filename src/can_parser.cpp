@@ -65,6 +65,7 @@ CANParser::CANParser()
     last_overflow_flag = false;
     last_fuel_time = 0;
     first_fuel_message = true;
+    last_consumption_calc_time = 0;
     last_trip_update = 0;
     time_driven_fractional = 0.0;
 }
@@ -242,28 +243,34 @@ void CANParser::parseFuelMessage(twai_message_t &msg)
         data.total_fuel_ul += fuel_diff_ul;
 
         // Calculate instantaneous consumption (l/100km or negative L/h for idle)
-        float time_diff_sec = (now - last_fuel_time) / 1000000.0;
-
-        if (time_diff_sec > 0)
+        // Throttle to 2 times per second (every 500ms) for smoother display
+        unsigned long now_ms = millis();
+        if (now_ms - last_consumption_calc_time >= 500)
         {
-            if (data.speed >= 1.0)
-            {
-                float l_per_sec = (fuel_diff_ul / 1000000.0) / time_diff_sec;
-                float l_per_hour = l_per_sec * 3600.0;
-                data.instant_consumption = (l_per_hour / data.speed) * 100.0;
+            float time_diff_sec = (now - last_fuel_time) / 1000000.0;
 
-                // Sanity check
-                if (data.instant_consumption > 99.9 || data.instant_consumption < 0)
+            if (time_diff_sec > 0)
+            {
+                if (data.speed >= 1.0)
                 {
-                    data.instant_consumption = 0.0;
+                    float l_per_sec = (fuel_diff_ul / 1000000.0) / time_diff_sec;
+                    float l_per_hour = l_per_sec * 3600.0;
+                    data.instant_consumption = (l_per_hour / data.speed) * 100.0;
+
+                    // Sanity check
+                    if (data.instant_consumption > 99.9 || data.instant_consumption < 0)
+                    {
+                        data.instant_consumption = 0.0;
+                    }
+                }
+                else if (data.speed < 1.0 && fuel_diff_ul > 0)
+                {
+                    // Idling - L/h (negative to indicate idle)
+                    float l_per_sec = (fuel_diff_ul / 1000000.0) / time_diff_sec;
+                    data.instant_consumption = -(l_per_sec * 3600.0);
                 }
             }
-            else if (data.speed < 1.0 && fuel_diff_ul > 0)
-            {
-                // Idling - L/h (negative to indicate idle)
-                float l_per_sec = (fuel_diff_ul / 1000000.0) / time_diff_sec;
-                data.instant_consumption = -(l_per_sec * 3600.0);
-            }
+            last_consumption_calc_time = now_ms;
         }
     }
     else

@@ -69,6 +69,7 @@ private:
     bool last_overflow_flag;
     unsigned long last_fuel_time;
     bool first_fuel_message;
+    unsigned long last_consumption_calc_time;
 
     // Trip tracking
     unsigned long last_trip_update;
