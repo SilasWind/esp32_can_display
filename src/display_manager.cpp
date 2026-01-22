@@ -200,25 +200,24 @@ void DisplayManager::update(VehicleData &data)
         // Handle different display modes
         switch (currentDisplayMode)
         {
-        // case DisplayMode::OFF:
-        //     // Screen off - turn off backlight
-        //     if (brightness != 0)
-        //     {
-        //         backlightOff();
-        //     }
-        //     break;
+        case DisplayMode::OFF:
+            // Screen off - turn off backlight
+            if (brightness != 0)
+            {
+                backlightOff();
+            }
+            break;
 
-        // case DisplayMode::LIMITED:
-        //     // Limited mode: show time, door status, and odometer only
-        //     if (brightness == 0)
-        //     {
-        //         backlightOn();
-        //     }
-        //     drawLimitedDisplay(data);
-        //     break;
+        case DisplayMode::LIMITED:
+            // Limited mode: show time, door status, and odometer only
+            if (brightness == 0)
+            {
+                backlightOn();
+            }
+            drawLimitedDisplay(data);
+            break;
 
-        // case DisplayMode::FULL:
-        default:
+        case DisplayMode::FULL:
             // Full functionality when ignition is on
             if (brightness == 0)
             {
