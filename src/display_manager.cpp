@@ -1013,7 +1013,7 @@ DisplayManager::DisplayMode DisplayManager::determineDisplayMode(VehicleData &da
 {
     // Check if CAN bus is active (received a message recently)
     unsigned long timeSinceLastMessage = millis() - data.last_can_message_time;
-    bool canActive = (data.last_can_message_time > 0) && (timeSinceLastMessage < CAN_TIMEOUT_MS);
+    bool canActive = timeSinceLastMessage < CAN_TIMEOUT_MS;
     // TODO: determine the last time a ignition message was received and go to limited mode if no ignition message has been received for a while
 
     // Determine display mode based on CAN activity and ignition state
