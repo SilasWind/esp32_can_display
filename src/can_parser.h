@@ -23,6 +23,7 @@ struct VehicleData
     bool door_hood;            // Motorhaube_geoeffnet (hood open)
     bool door_trunk;           // Heckdeckel_geoeffnet (trunk open)
     float cruise_set_speed;    // MO2_GRA_Soll (cruise control set speed, km/h)
+    uint8_t cruise_control_status; // MO2_Sta_GRA (cruise control status, 0=off)
     float outside_temp;        // Aussentemperatur_gefiltert (°C)
     float fuel_level;          // Tankinhalt (liters)
     uint32_t odometer;         // Kilometerstand (km)

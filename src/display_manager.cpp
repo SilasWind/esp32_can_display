@@ -766,8 +766,8 @@ void DisplayManager::drawCruiseControl(VehicleData &data)
     // Bottom left: Cruise control speed
     float cruise_speed = data.cruise_set_speed;
 
-    // When cruise is disabled (0 km/h), show odometer instead.
-    bool cruiseActive = cruise_speed > 0.5f;
+    // When cruise is disabled (0 km/h or status is 0x00), show odometer instead.
+    bool cruiseActive = (cruise_speed > 0.5f) && (data.cruise_control_status != 0x00);
     bool showOdometer = !cruiseActive;
 
     bool needsRedraw = false;
@@ -801,15 +801,15 @@ void DisplayManager::drawCruiseControl(VehicleData &data)
             // Draw cruise icon + set speed
             tft.setFreeFont(ICONS18FONT);
             tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-            tft.setCursor(iconX, iconY + 28); // Adjust Y for baseline
+            tft.setCursor(iconX, iconY + 25); // Adjust Y for baseline
             tft.printf("\u0020");             // Cruise control icon
 
             tft.setFreeFont(&FreeSans12pt7b);
-            tft.setCursor(iconX + 40, 470);
+            tft.setCursor(iconX + 35, 467);
             cruisePrint.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
 
-            char cruiseStr[8];
-            sprintf(cruiseStr, "%3.0f", cruise_speed); // Fixed width
+            char cruiseStr[16];
+            sprintf(cruiseStr, "%3.0f km/h", cruise_speed); // Fixed width
             cruisePrint.print(cruiseStr);
         }
         else

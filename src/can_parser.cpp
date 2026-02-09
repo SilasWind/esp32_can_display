@@ -30,6 +30,7 @@ CANParser::CANParser()
     data.door_hood = false;
     data.door_trunk = false;
     data.cruise_set_speed = 0;
+    data.cruise_control_status = 0;
     data.outside_temp = 0;
     data.fuel_level = 0;
 
@@ -301,6 +302,9 @@ void CANParser::parseCoolantTempMessage(twai_message_t &msg)
     // MO2_GRA_Soll: Cruise control set speed, bits 32-39 (byte 4), scale 1.28
     uint8_t raw_cruise = msg.data[4];
     data.cruise_set_speed = raw_cruise * 1.28; // km/h
+
+    // MO2_Sta_GRA: Cruise control status, bits 22-23 (byte 2, bits 6-7), 2 bits
+    data.cruise_control_status = (msg.data[2] >> 6) & 0x03;
 }
 
 void CANParser::parseSteeringButtonMessage(twai_message_t &msg)
