@@ -60,8 +60,8 @@ private:
 
     // Menu system
     bool menuActive;
-    int menuSelection; // 0=Brightness, 1=Set Time
-    const int NUM_MENU_ITEMS = 2;
+    int menuSelection; // 0=Day Brightness, 1=Night Brightness, 2=Set Time
+    const int NUM_MENU_ITEMS = 3;
     bool adjustingValue;    // True when adjusting brightness or time
     int adjustingTimeField; // 0=hours, 1=minutes
     int tempHours;          // Temporary storage when setting time
@@ -78,8 +78,10 @@ private:
     bool menuNeedsRedraw;
 
     // Backlight control
-    int brightness;      // Current brightness 0-255
-    int savedBrightness; // User's preferred brightness 0-255 (restored when turning on)
+    int brightness;           // Current brightness 0-255
+    int dayBrightness;        // Day brightness 0-255 (when headlights off)
+    int nightBrightness;      // Night brightness 0-255 (when headlights on)
+    bool lastLowBeamState;    // Track headlight state for brightness switching
     const int PWM_CHANNEL = 0;
     const int PWM_FREQ = 5000;
     const int PWM_RESOLUTION = 8; // 8-bit (0-255)
@@ -122,6 +124,7 @@ private:
 
     // Display mode state
     DisplayMode currentDisplayMode;
+    bool debugMode; // When true, prevents display from entering OFF or LIMITED mode
     static constexpr unsigned long CAN_TIMEOUT_MS = 10000; // 10 seconds without CAN = asleep
 
     // Golf 7 MFD layout functions
@@ -152,7 +155,10 @@ public:
     CenterPage getCenterDataMode() { return getCenterPage(); }
 
     // Backlight control
-    void setBrightness(int level); // 0-100 (percentage)
+    void setDayBrightness(int level);   // 0-100 (percentage)
+    void setNightBrightness(int level); // 0-100 (percentage)
+    int getDayBrightness() { return (dayBrightness * 100) / 255; }
+    int getNightBrightness() { return (nightBrightness * 100) / 255; }
     int getBrightness() { return (brightness * 100) / 255; }
     void backlightOn();
     void backlightOff();
@@ -166,6 +172,10 @@ public:
 
     // Time control
     void setTime(int hours, int minutes);
+    
+    // Debug control
+    void setDebugMode(bool enabled); // When true, keeps display in FULL mode regardless of ignition/CAN state
+    bool isDebugMode() { return debugMode; }
 };
 
 #endif

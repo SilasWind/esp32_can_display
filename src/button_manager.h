@@ -11,12 +11,14 @@
 
 #define DEBOUNCE_MS 50
 #define LONG_PRESS_MS 2000
+#define TRIGGER_COOLDOWN_MS 200  // Minimum time between button triggers
 
 class ButtonManager {
 private:
     struct Button {
         uint8_t pin;
         unsigned long pressTime;
+        unsigned long lastTriggerTime;
         bool wasPressed;
         bool longPressHandled;
     };

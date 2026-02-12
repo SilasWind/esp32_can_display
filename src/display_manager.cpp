@@ -57,14 +57,20 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
 {
     centerPageIndex = 0; // Start with first page in order
 
-    // Load saved brightness from NVS (default to 100% if not saved)
+    // Load saved brightness from NVS (default to 100% day, 50% night if not saved)
     Preferences prefs;
     prefs.begin("display", true); // Read-only
-    savedBrightness = prefs.getUInt("brightness", 255);
-    brightness = savedBrightness;
+    dayBrightness = prefs.getUInt("dayBright", 255);
+    nightBrightness = prefs.getUInt("nightBright", 128); // ~50%
     prefs.end();
 
-    Serial.printf("Loaded brightness from NVS: %d/255 (%d%%)\n", brightness, (brightness * 100) / 255);
+    brightness = dayBrightness; // Start with day brightness
+    lastLowBeamState = false;
+    debugMode = false; // Debug mode off by default
+
+    Serial.printf("Loaded brightness from NVS: Day=%d/255 (%d%%), Night=%d/255 (%d%%)\n", 
+                  dayBrightness, (dayBrightness * 100) / 255,
+                  nightBrightness, (nightBrightness * 100) / 255);
     last_center_value = -999;
     last_center_mode = -1; // Force initial draw
     last_trip_distance = -999;
@@ -151,37 +157,54 @@ void DisplayManager::begin()
     Serial.println("✓ Display initialized");
 }
 
-void DisplayManager::setBrightness(int level)
+void DisplayManager::setDayBrightness(int level)
 {
-    // level is 0-100 (percentage)
-    if (level < 0)
-        level = 0;
+    // level is 5-100 (percentage), minimum 5% to keep display visible
+    if (level < 5)
+        level = 5;
     if (level > 100)
         level = 100;
 
-    brightness = (level * 255) / 100;
-    savedBrightness = brightness; // Remember user's preference
-    ledcWrite(PWM_CHANNEL, brightness);
+    dayBrightness = (level * 255) / 100;
 
-    // Save brightness to NVS
+    // Save to NVS
     Preferences prefs;
     prefs.begin("display", false); // Read-write
-    prefs.putUInt("brightness", brightness);
+    prefs.putUInt("dayBright", dayBrightness);
     prefs.end();
 
-    Serial.printf("Brightness set to %d%% (%d/255) and saved to NVS\n", level, brightness);
+    Serial.printf("Day brightness set to %d%% (%d/255) and saved to NVS\n", level, dayBrightness);
+}
+
+void DisplayManager::setNightBrightness(int level)
+{
+    // level is 5-100 (percentage), minimum 5% to keep display visible
+    if (level < 5)
+        level = 5;
+    if (level > 100)
+        level = 100;
+
+    nightBrightness = (level * 255) / 100;
+
+    // Save to NVS
+    Preferences prefs;
+    prefs.begin("display", false); // Read-write
+    prefs.putUInt("nightBright", nightBrightness);
+    prefs.end();
+
+    Serial.printf("Night brightness set to %d%% (%d/255) and saved to NVS\n", level, nightBrightness);
 }
 
 void DisplayManager::backlightOn()
 {
-    // Restore user's preferred brightness
-    brightness = savedBrightness;
+    // Restore appropriate brightness based on headlight state
+    brightness = lastLowBeamState ? nightBrightness : dayBrightness;
     ledcWrite(PWM_CHANNEL, brightness);
 }
 
 void DisplayManager::backlightOff()
 {
-    // Turn off backlight but preserve user's brightness preference
+    // Turn off backlight
     brightness = 0;
     ledcWrite(PWM_CHANNEL, 0);
 }
@@ -190,6 +213,21 @@ void DisplayManager::update(VehicleData &data)
 {
     // Update display mode based on ignition and CAN bus state
     updateDisplayMode(data);
+
+    // Switch brightness based on headlight status
+    if (data.low_beam_on != lastLowBeamState)
+    {
+        lastLowBeamState = data.low_beam_on;
+        int newBrightness = data.low_beam_on ? nightBrightness : dayBrightness;
+        if (newBrightness != brightness && brightness != 0) // Don't change if screen is off
+        {
+            brightness = newBrightness;
+            ledcWrite(PWM_CHANNEL, brightness);
+            Serial.printf("Brightness switched to %s mode: %d%% (%d/255)\n", 
+                         data.low_beam_on ? "night" : "day",
+                         (brightness * 100) / 255, brightness);
+        }
+    }
 
     if (menuActive)
     {
@@ -1011,6 +1049,12 @@ void DisplayManager::cycleCenterDataDown()
 
 DisplayManager::DisplayMode DisplayManager::determineDisplayMode(VehicleData &data)
 {
+    // Debug mode: always use FULL mode
+    if (debugMode)
+    {
+        return DisplayMode::FULL;
+    }
+
     // Check if CAN bus is active (received a message recently)
     unsigned long timeSinceLastMessage = millis() - data.last_can_message_time;
     bool canActive = timeSinceLastMessage < CAN_TIMEOUT_MS;
@@ -1155,14 +1199,35 @@ void DisplayManager::menuUp()
     // Adjusting current selection
     if (menuSelection == 0)
     {
-        // Brightness: step in 5%
-        int pct = getBrightness();
+        // Day brightness: step in 5%
+        int pct = getDayBrightness();
         pct += 5;
         if (pct > 100)
             pct = 100;
-        setBrightness(pct);
+        setDayBrightness(pct);
+        // Update current brightness if not in night mode
+        if (!lastLowBeamState)
+        {
+            brightness = dayBrightness;
+            ledcWrite(PWM_CHANNEL, brightness);
+        }
     }
     else if (menuSelection == 1)
+    {
+        // Night brightness: step in 5%
+        int pct = getNightBrightness();
+        pct += 5;
+        if (pct > 100)
+            pct = 100;
+        setNightBrightness(pct);
+        // Update current brightness if in night mode
+        if (lastLowBeamState)
+        {
+            brightness = nightBrightness;
+            ledcWrite(PWM_CHANNEL, brightness);
+        }
+    }
+    else if (menuSelection == 2)
     {
         // Time
         if (adjustingTimeField == 0)
@@ -1190,14 +1255,35 @@ void DisplayManager::menuDown()
     // Adjusting current selection
     if (menuSelection == 0)
     {
-        // Brightness: step in 5%
-        int pct = getBrightness();
+        // Day brightness: step in 5%
+        int pct = getDayBrightness();
         pct -= 5;
-        if (pct < 0)
-            pct = 0;
-        setBrightness(pct);
+        if (pct < 5)
+            pct = 5;
+        setDayBrightness(pct);
+        // Update current brightness if not in night mode
+        if (!lastLowBeamState)
+        {
+            brightness = dayBrightness;
+            ledcWrite(PWM_CHANNEL, brightness);
+        }
     }
     else if (menuSelection == 1)
+    {
+        // Night brightness: step in 5%
+        int pct = getNightBrightness();
+        pct -= 5;
+        if (pct < 5)
+            pct = 5;
+        setNightBrightness(pct);
+        // Update current brightness if in night mode
+        if (lastLowBeamState)
+        {
+            brightness = nightBrightness;
+            ledcWrite(PWM_CHANNEL, brightness);
+        }
+    }
+    else if (menuSelection == 2)
     {
         // Time
         if (adjustingTimeField == 0)
@@ -1221,7 +1307,7 @@ void DisplayManager::menuConfirm()
         // Enter adjustment mode for selected item
         adjustingValue = true;
 
-        if (menuSelection == 1)
+        if (menuSelection == 2)
         {
             // Start editing hours first
             adjustingTimeField = 0;
@@ -1233,12 +1319,12 @@ void DisplayManager::menuConfirm()
     }
 
     // Already adjusting: confirm behavior depends on item
-    if (menuSelection == 0)
+    if (menuSelection == 0 || menuSelection == 1)
     {
         // Brightness is applied live; confirm exits adjustment
         adjustingValue = false;
     }
-    else if (menuSelection == 1)
+    else if (menuSelection == 2)
     {
         if (adjustingTimeField == 0)
         {
@@ -1301,10 +1387,10 @@ void DisplayManager::drawMenu()
         if (idx == 0)
         {
             tft.setCursor(listX + 12, y + 28);
-            tft.print("Helligkeit");
+            tft.print("Tag-Helligkeit");
 
             // Value (right)
-            int pct = getBrightness();
+            int pct = getDayBrightness();
             char buf[8];
             sprintf(buf, "%3d%%", pct);
 
@@ -1318,22 +1404,39 @@ void DisplayManager::drawMenu()
         else if (idx == 1)
         {
             tft.setCursor(listX + 12, y + 28);
+            tft.print("Nacht-Helligkeit");
+
+            // Value (right)
+            int pct = getNightBrightness();
+            char buf[8];
+            sprintf(buf, "%3d%%", pct);
+
+            tft.setFreeFont(&FreeSans12pt7b);
+            tft.setCursor(listX + 210, y + 28);
+
+            uint16_t valFg = (adjustingValue && menuSelection == 1) ? COLOR_CAUTION : fg;
+            menuBrightnessPrint.setTextColor(valFg, bg);
+            menuBrightnessPrint.print(buf);
+        }
+        else if (idx == 2)
+        {
+            tft.setCursor(listX + 12, y + 28);
             tft.print("Uhrzeit");
 
             // Value (right)
-            int h = adjustingValue && menuSelection == 1 ? tempHours : ((int)(((millis() + timeSetMillis) / 1000) / 3600) % 24);
-            int m = adjustingValue && menuSelection == 1 ? tempMinutes : ((int)(((millis() + timeSetMillis) / 1000) / 60) % 60);
+            int h = adjustingValue && menuSelection == 2 ? tempHours : ((int)(((millis() + timeSetMillis) / 1000) / 3600) % 24);
+            int m = adjustingValue && menuSelection == 2 ? tempMinutes : ((int)(((millis() + timeSetMillis) / 1000) / 60) % 60);
             char buf[8];
             sprintf(buf, "%02d:%02d", h, m);
 
             tft.setFreeFont(&FreeSans12pt7b);
             tft.setCursor(listX + 215, y + 28);
-            uint16_t valFg = (adjustingValue && menuSelection == 1) ? COLOR_CAUTION : fg;
+            uint16_t valFg = (adjustingValue && menuSelection == 2) ? COLOR_CAUTION : fg;
             menuTimePrint.setTextColor(valFg, bg);
             menuTimePrint.print(buf);
 
             // Field highlight underline when adjusting
-            if (adjustingValue && menuSelection == 1)
+            if (adjustingValue && menuSelection == 2)
             {
                 const int fieldW = 28;
                 const int hoursFieldX = listX + 212;
@@ -1393,14 +1496,14 @@ void DisplayManager::drawMenu()
         lastAdjustingTimeField = adjustingTimeField;
         lastTempHours = tempHours;
         lastTempMinutes = tempMinutes;
-        lastBrightnessMenu = getBrightness();
+        lastBrightnessMenu = getDayBrightness(); // Track day brightness
         return;
     }
 
-    // Brightness value update (only when visible)
+    // Day brightness value update (only when visible)
     if (menuSelection == 0)
     {
-        int pct = getBrightness();
+        int pct = getDayBrightness();
         if (pct != lastBrightnessMenu)
         {
             // Only redraw the value region inside the row
@@ -1422,16 +1525,41 @@ void DisplayManager::drawMenu()
         }
     }
 
-    // Time editing updates
+    // Night brightness value update (only when visible)
     if (menuSelection == 1)
+    {
+        int pct = getNightBrightness();
+        if (pct != lastBrightnessMenu)
+        {
+            // Only redraw the value region inside the row
+            int y = rowYFor(1);
+            bool selected = (menuSelection == 1);
+            uint16_t bg = selected ? COLOR_HIGHLIGHT_BG : COLOR_BG;
+            uint16_t fg = COLOR_TEXT_PRIMARY;
+            uint16_t valFg = adjustingValue ? COLOR_CAUTION : fg;
+
+            tft.fillRect(listX + 200, y + 12, 95, 48, bg);
+            char buf[8];
+            sprintf(buf, "%3d%%", pct);
+            tft.setFreeFont(&FreeSans12pt7b);
+            tft.setCursor(listX + 210, y + 28);
+            menuBrightnessPrint.setTextColor(valFg, bg);
+            menuBrightnessPrint.print(buf);
+
+            lastBrightnessMenu = pct;
+        }
+    }
+
+    // Time editing updates
+    if (menuSelection == 2)
     {
         bool timeChanged = (tempHours != lastTempHours) || (tempMinutes != lastTempMinutes);
         bool fieldChanged = (adjustingTimeField != lastAdjustingTimeField);
         if ((adjustingValue && (timeChanged || fieldChanged)) || (!adjustingValue && fieldChanged))
         {
             // Only redraw the value region and highlight boxes
-            int y = rowYFor(1);
-            bool selected = (menuSelection == 1);
+            int y = rowYFor(2);
+            bool selected = (menuSelection == 2);
             uint16_t bg = selected ? COLOR_HIGHLIGHT_BG : COLOR_BG;
             uint16_t fg = COLOR_TEXT_PRIMARY;
             uint16_t valFg = adjustingValue ? COLOR_CAUTION : fg;
@@ -1484,4 +1612,12 @@ void DisplayManager::setTime(int hours, int minutes)
     // Force time redraw
     last_hours = -1;
     last_minutes = -1;
+}
+
+void DisplayManager::setDebugMode(bool enabled)
+{
+    debugMode = enabled;
+    Serial.printf("Debug mode %s - display will %s\n", 
+                 enabled ? "enabled" : "disabled",
+                 enabled ? "stay in FULL mode" : "respond to ignition/CAN state");
 }

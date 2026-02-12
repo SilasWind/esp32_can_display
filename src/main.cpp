@@ -35,6 +35,7 @@ void setup()
     // Initialize display (backlight turns on automatically at 100%)
     Serial.println("Initializing display...");
     display.begin();
+    display.setDebugMode(false);
 
     // Initialize CAN
     Serial.println("Initializing CAN...");

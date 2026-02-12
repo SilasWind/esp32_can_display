@@ -1,10 +1,10 @@
 #include "button_manager.h"
 
 ButtonManager::ButtonManager() {
-    buttons[0] = {BTN_SWITCH_SCREEN, 0, false, false};
-    buttons[1] = {BTN_MENU_UP, 0, false, false};
-    buttons[2] = {BTN_MENU_DOWN, 0, false, false};
-    buttons[3] = {BTN_CONFIRM, 0, false, false};
+    buttons[0] = {BTN_SWITCH_SCREEN, 0, 0, false, false};
+    buttons[1] = {BTN_MENU_UP, 0, 0, false, false};
+    buttons[2] = {BTN_MENU_DOWN, 0, 0, false, false};
+    buttons[3] = {BTN_CONFIRM, 0, 0, false, false};
 }
 
 void ButtonManager::begin() {
@@ -41,24 +41,36 @@ void ButtonManager::update() {
 }
 
 bool ButtonManager::isSwitchScreenPressed() {
-    if (buttons[0].wasPressed && millis() - buttons[0].pressTime > DEBOUNCE_MS) {
-        buttons[0].wasPressed = false;  // Single trigger
+    unsigned long now = millis();
+    if (buttons[0].wasPressed && 
+        now - buttons[0].pressTime > DEBOUNCE_MS &&
+        now - buttons[0].lastTriggerTime > TRIGGER_COOLDOWN_MS) {
+        buttons[0].wasPressed = false;
+        buttons[0].lastTriggerTime = now;
         return true;
     }
     return false;
 }
 
 bool ButtonManager::isMenuUpPressed() {
-    if (buttons[1].wasPressed && millis() - buttons[1].pressTime > DEBOUNCE_MS) {
+    unsigned long now = millis();
+    if (buttons[1].wasPressed && 
+        now - buttons[1].pressTime > DEBOUNCE_MS &&
+        now - buttons[1].lastTriggerTime > TRIGGER_COOLDOWN_MS) {
         buttons[1].wasPressed = false;
+        buttons[1].lastTriggerTime = now;
         return true;
     }
     return false;
 }
 
 bool ButtonManager::isMenuDownPressed() {
-    if (buttons[2].wasPressed && millis() - buttons[2].pressTime > DEBOUNCE_MS) {
+    unsigned long now = millis();
+    if (buttons[2].wasPressed && 
+        now - buttons[2].pressTime > DEBOUNCE_MS &&
+        now - buttons[2].lastTriggerTime > TRIGGER_COOLDOWN_MS) {
         buttons[2].wasPressed = false;
+        buttons[2].lastTriggerTime = now;
         return true;
     }
     return false;
@@ -66,10 +78,13 @@ bool ButtonManager::isMenuDownPressed() {
 
 bool ButtonManager::isConfirmPressed() {
     // Short press only
+    unsigned long now = millis();
     if (buttons[3].wasPressed && 
-        millis() - buttons[3].pressTime > DEBOUNCE_MS &&
-        millis() - buttons[3].pressTime < LONG_PRESS_MS) {
+        now - buttons[3].pressTime > DEBOUNCE_MS &&
+        now - buttons[3].pressTime < LONG_PRESS_MS &&
+        now - buttons[3].lastTriggerTime > TRIGGER_COOLDOWN_MS) {
         buttons[3].wasPressed = false;
+        buttons[3].lastTriggerTime = now;
         return true;
     }
     return false;
