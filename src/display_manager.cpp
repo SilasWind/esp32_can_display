@@ -269,22 +269,30 @@ void DisplayManager::update(VehicleData &data)
 
             if (anyDoorOpen)
             {
+                // Only clear center area when transitioning from center data to car visualization
+                if (!last_car_visualization_shown)
+                {
+                    tft.fillRect(0, 71, 320, 313, COLOR_BG);
+                    last_car_visualization_shown = true;
+                }
                 drawCarVisualization(data);
-                last_car_visualization_shown = true;
             }
             else
             {
                 // Clear car visualization area if it was shown last frame
                 if (last_car_visualization_shown)
                 {
-                    const int carX = 102;
-                    const int carY = 123;
-                    const int carW = 116;
-                    const int carH = 234;
-                    tft.fillRect(carX, carY, carW, carH, COLOR_BG);
+                    tft.fillRect(0, 71, 320, 313, COLOR_BG);
                     last_car_visualization_shown = false;
                     // Force redraw of center data
                     last_center_mode = -1;
+                    // Reset door tracking so next door open is detected as a change
+                    last_door_driver = false;
+                    last_door_passenger = false;
+                    last_door_rear_left = false;
+                    last_door_rear_right = false;
+                    last_door_hood = false;
+                    last_door_trunk = false;
                 }
                 drawCenterData(data);
             }
