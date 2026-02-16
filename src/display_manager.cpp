@@ -317,7 +317,7 @@ void DisplayManager::drawWarnings(VehicleData &data)
     // Oil pressure warning (Dynamische_Oeldruckwarnung)
     if (data.warning_oil_pressure != last_warning_oil_pressure)
     {
-        tft.fillRect(warningX, warningY, 34, 34, COLOR_BG);
+        tft.fillRect(warningX, warningY, 34, 40, COLOR_BG);
         if (data.warning_oil_pressure)
         {
             tft.setTextColor(COLOR_WARNING, COLOR_BG);
@@ -331,7 +331,7 @@ void DisplayManager::drawWarnings(VehicleData &data)
     // Coolant warning (Kuehlmittelmangel)
     if (data.warning_coolant != last_warning_coolant)
     {
-        tft.fillRect(warningX + spacing, warningY, 34, 34, COLOR_BG);
+        tft.fillRect(warningX + spacing, warningY, 34, 40, COLOR_BG);
         if (data.warning_coolant)
         {
             tft.setTextColor(COLOR_WARNING, COLOR_BG);
@@ -345,12 +345,12 @@ void DisplayManager::drawWarnings(VehicleData &data)
     // Low washer fluid warning (WaschWasser)
     if (data.warning_washer_fluid != last_warning_washer_fluid)
     {
-        tft.fillRect(warningX + spacing * 2, warningY, 34, 34, COLOR_BG);
+        tft.fillRect(warningX + spacing * 2, warningY, 34, 40, COLOR_BG);
         if (data.warning_washer_fluid)
         {
             tft.setTextColor(COLOR_CAUTION, COLOR_BG);
             tft.setFreeFont(ICONS18FONT);
-            tft.setCursor(warningX + spacing * 2, warningY + 26); // Adjust Y for baseline
+            tft.setCursor(warningX + spacing * 2, warningY + 30); // Adjust Y for baseline
             tft.printf("\u002E");                                 // Washer fluid warning
         }
         last_warning_washer_fluid = data.warning_washer_fluid;
@@ -359,7 +359,7 @@ void DisplayManager::drawWarnings(VehicleData &data)
     // Low fuel warning (Tankwarnung)
     if (data.warning_low_fuel != last_warning_low_fuel)
     {
-        tft.fillRect(warningX + spacing * 3, warningY, 34, 34, COLOR_BG);
+        tft.fillRect(warningX + spacing * 3, warningY - 10, 36, 40, COLOR_BG);
         if (data.warning_low_fuel)
         {
             tft.setTextColor(COLOR_CAUTION, COLOR_BG);
@@ -373,7 +373,7 @@ void DisplayManager::drawWarnings(VehicleData &data)
     // Low beam info (Abblendlicht)
     if (data.low_beam_on != last_low_beam_on)
     {
-        tft.fillRect(warningX + spacing * 4, warningY, 34, 34, COLOR_BG);
+        tft.fillRect(warningX + spacing * 4, warningY, 34, 38, COLOR_BG);
         if (data.low_beam_on)
         {
             tft.setTextColor(COLOR_INFO, COLOR_BG);
