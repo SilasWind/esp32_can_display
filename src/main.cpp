@@ -27,7 +27,6 @@ const unsigned long BUTTON_DEBOUNCE_MS = 50;
 void setup()
 {
     Serial.begin(115200);
-    Serial.println("\n\n=== Golf V CAN Display ===");
 
     // Initialize buttons
     buttons.begin();

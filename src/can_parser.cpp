@@ -6,6 +6,10 @@
 #define CAN_TX_PIN GPIO_NUM_4 // Not used in listen-only mode (dummy pin)
 #define CAN_RX_PIN GPIO_NUM_5
 
+// Network sync timeout (milliseconds)
+// If no CAN messages received for this duration, network is considered out of sync
+#define NETWORK_SYNC_TIMEOUT 5000
+
 // Message IDs (hex)
 #define MOTOR_5_ID 0x480      // 1152 decimal, Motor_5: Fuel consumption, overflow, etc.
 #define KOMBI_1_ID 0x320      // 800 decimal, Kombi_1: Speed, fuel level
@@ -58,6 +62,10 @@ CANParser::CANParser()
     last_saved_odometer = data.odometer;
     last_odometer_save_time = 0;
 
+    // TWAI sync monitoring
+    network_synced = false;
+    last_sync_check_time = 0;
+
     // Distance to empty tracking
     data.long_term_avg_consumption = 6.7; // Start with assumed average
     data.distance_to_empty = 0;
@@ -105,10 +113,84 @@ void CANParser::begin()
 
     // Record start time for logging timestamps
     startTime = micros();
+    
+    // Mark network as synced initially
+    network_synced = true;
+    last_sync_check_time = millis();
+}
+
+void CANParser::reinitializeTWAI()
+{
+    Serial.println("Reinitializing TWAI driver...");
+    
+    // Stop TWAI driver
+    if (twai_stop() == ESP_OK)
+    {
+        Serial.println("✓ CAN stopped");
+    }
+    else
+    {
+        Serial.println("⚠ Failed to stop CAN (may already be stopped)");
+    }
+    
+    // Uninstall TWAI driver
+    if (twai_driver_uninstall() == ESP_OK)
+    {
+        Serial.println("✓ CAN driver uninstalled");
+    }
+    else
+    {
+        Serial.println("✗ Failed to uninstall CAN driver");
+    }
+    
+    // Small delay to allow hardware to reset
+    delay(100);
+    
+    // Reconfigure and reinstall TWAI driver
+    twai_general_config_t g_config = TWAI_GENERAL_CONFIG_DEFAULT(
+        CAN_TX_PIN,
+        CAN_RX_PIN,
+        TWAI_MODE_LISTEN_ONLY);
+    
+    twai_timing_config_t t_config = TWAI_TIMING_CONFIG_500KBITS();
+    twai_filter_config_t f_config = TWAI_FILTER_CONFIG_ACCEPT_ALL();
+    
+    // Install TWAI driver
+    if (twai_driver_install(&g_config, &t_config, &f_config) == ESP_OK)
+    {
+        Serial.println("✓ CAN driver reinstalled");
+    }
+    else
+    {
+        Serial.println("✗ Failed to reinstall CAN driver");
+        return;
+    }
+    
+    // Start TWAI driver
+    if (twai_start() == ESP_OK)
+    {
+        Serial.println("✓ CAN restarted");
+    }
+    else
+    {
+        Serial.println("✗ Failed to restart CAN");
+    }
 }
 
 void CANParser::update()
 {
+    // Check for network sync loss (no messages for NETWORK_SYNC_TIMEOUT)
+    unsigned long now = millis();
+    if (network_synced && data.last_can_message_time > 0 && 
+        (now - data.last_can_message_time) > NETWORK_SYNC_TIMEOUT)
+    {
+        Serial.println("⚠ CAN network sync lost - reinitializing TWAI");
+        network_synced = false;
+        reinitializeTWAI();
+        last_sync_check_time = now;
+        return; // Skip this update cycle to allow reinitialization
+    }
+
     twai_message_t message;
 
     // Limit messages processed per update to avoid blocking the display
@@ -123,6 +205,13 @@ void CANParser::update()
         messages_processed++;
         data.data_valid = true;
         data.last_can_message_time = millis(); // Track CAN bus activity
+        
+        // Mark network as synced when receiving messages
+        if (!network_synced)
+        {
+            Serial.println("✓ CAN network sync restored");
+            network_synced = true;
+        }
 
         // Log message if logging is enabled
         if (loggingEnabled)
@@ -171,7 +260,7 @@ void CANParser::update()
     }
 
     // Update trip distance
-    unsigned long now = millis();
+    now = millis();
 
     // Initialize on first call
     if (last_trip_update == 0)
