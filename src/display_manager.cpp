@@ -68,7 +68,7 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
     lastLowBeamState = false;
     debugMode = false; // Debug mode off by default
 
-    Serial.printf("Loaded brightness from NVS: Day=%d/255 (%d%%), Night=%d/255 (%d%%)\n", 
+    Serial.printf("Loaded brightness from NVS: Day=%d/255 (%d%%), Night=%d/255 (%d%%)\n",
                   dayBrightness, (dayBrightness * 100) / 255,
                   nightBrightness, (nightBrightness * 100) / 255);
     last_center_value = -999;
@@ -223,9 +223,9 @@ void DisplayManager::update(VehicleData &data)
         {
             brightness = newBrightness;
             ledcWrite(PWM_CHANNEL, brightness);
-            Serial.printf("Brightness switched to %s mode: %d%% (%d/255)\n", 
-                         data.low_beam_on ? "night" : "day",
-                         (brightness * 100) / 255, brightness);
+            Serial.printf("Brightness switched to %s mode: %d%% (%d/255)\n",
+                          data.low_beam_on ? "night" : "day",
+                          (brightness * 100) / 255, brightness);
         }
     }
 
@@ -951,6 +951,14 @@ void DisplayManager::drawCarVisualization(VehicleData &data)
 
     if (needsRedraw)
     {
+        const int carW = 116;
+        const int carH = 234;
+        if (last_door_driver || last_door_passenger || last_door_rear_left || last_door_rear_right || last_door_hood || last_door_trunk)
+        {
+            // If any door was previously open, clear with background color to remove old door images
+            tft.fillRect(carX, carY, carW, carH, COLOR_BG);
+        }
+
         // Set PNG position for callback
         png_xpos = carX;
         png_ypos = carY;
@@ -1617,7 +1625,7 @@ void DisplayManager::setTime(int hours, int minutes)
 void DisplayManager::setDebugMode(bool enabled)
 {
     debugMode = enabled;
-    Serial.printf("Debug mode %s - display will %s\n", 
-                 enabled ? "enabled" : "disabled",
-                 enabled ? "stay in FULL mode" : "respond to ignition/CAN state");
+    Serial.printf("Debug mode %s - display will %s\n",
+                  enabled ? "enabled" : "disabled",
+                  enabled ? "stay in FULL mode" : "respond to ignition/CAN state");
 }
