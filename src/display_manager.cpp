@@ -405,7 +405,7 @@ void DisplayManager::drawTime()
 
     if (hours != last_hours || minutes != last_minutes)
     {
-        tft.setFreeFont(&FreeSans12pt7b);
+        tft.setFreeFont(ROBOTO14FONT);
         tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
         tft.setCursor(20, 35);
 
@@ -850,7 +850,7 @@ void DisplayManager::drawCruiseControl(VehicleData &data)
             tft.setCursor(iconX, iconY + 25); // Adjust Y for baseline
             tft.printf("\u0020");             // Cruise control icon
 
-            tft.setFreeFont(&FreeSans12pt7b);
+            tft.setFreeFont(ROBOTO14FONT);
             tft.setCursor(iconX + 35, 467);
             cruisePrint.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
 
@@ -861,7 +861,7 @@ void DisplayManager::drawCruiseControl(VehicleData &data)
         else
         {
             // Cruise off: show odometer (no icon), aligned similar to the clock
-            tft.setFreeFont(&FreeSans12pt7b);
+            tft.setFreeFont(ROBOTO14FONT);
             tft.setCursor(18, 467);
 
             char odoStr[20];
@@ -890,7 +890,7 @@ void DisplayManager::drawTripOdometer(VehicleData &data)
     // Bottom right: Trip odometer
     if (abs(data.trip_distance - last_trip_distance) > 0.05)
     {
-        tft.setFreeFont(&FreeSans12pt7b);
+        tft.setFreeFont(ROBOTO14FONT);
         tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
 
         // Right-align by formatting with fixed width and positioning cursor to end at x=310
