@@ -22,6 +22,7 @@
 #define MOTOR_7_ID 0x555      // 1365 decimal, Motor_7: Oil temperature
 #define LICHT_1_ID 0x531      // 1329 decimal, Licht_1: Light status
 #define KOMBI_K1_ID 0x621     // 1569 decimal, Kombi_k1: Washer fluid warning
+#define MDISPLAY_1_ID 0x62F   // 1583 decimal, mDisplay_1: Display and MFA reset signals
 
 CANParser::CANParser()
 {
@@ -56,6 +57,9 @@ CANParser::CANParser()
     data.oil_temp = 0;
     data.low_beam_on = false;
     data.warning_washer_fluid = false;
+    data.display_reset = false;
+    data.display_global_reset = false;
+    data.mfa_reset = false;
     data.last_can_message_time = 0;
 
     // Odometer persistence
@@ -77,6 +81,11 @@ CANParser::CANParser()
     last_consumption_calc_time = 0;
     last_trip_update = 0;
     time_driven_fractional = 0.0;
+
+    // Display reset signal edge detection
+    last_display_reset = false;
+    last_display_global_reset = false;
+    last_mfa_reset = false;
 }
 
 void CANParser::begin()
@@ -113,7 +122,7 @@ void CANParser::begin()
 
     // Record start time for logging timestamps
     startTime = micros();
-    
+
     // Mark network as synced initially
     network_synced = true;
     last_sync_check_time = millis();
@@ -122,7 +131,7 @@ void CANParser::begin()
 void CANParser::reinitializeTWAI()
 {
     Serial.println("Reinitializing TWAI driver...");
-    
+
     // Stop TWAI driver
     if (twai_stop() == ESP_OK)
     {
@@ -132,7 +141,7 @@ void CANParser::reinitializeTWAI()
     {
         Serial.println("⚠ Failed to stop CAN (may already be stopped)");
     }
-    
+
     // Uninstall TWAI driver
     if (twai_driver_uninstall() == ESP_OK)
     {
@@ -142,19 +151,19 @@ void CANParser::reinitializeTWAI()
     {
         Serial.println("✗ Failed to uninstall CAN driver");
     }
-    
+
     // Small delay to allow hardware to reset
     delay(100);
-    
+
     // Reconfigure and reinstall TWAI driver
     twai_general_config_t g_config = TWAI_GENERAL_CONFIG_DEFAULT(
         CAN_TX_PIN,
         CAN_RX_PIN,
         TWAI_MODE_LISTEN_ONLY);
-    
+
     twai_timing_config_t t_config = TWAI_TIMING_CONFIG_500KBITS();
     twai_filter_config_t f_config = TWAI_FILTER_CONFIG_ACCEPT_ALL();
-    
+
     // Install TWAI driver
     if (twai_driver_install(&g_config, &t_config, &f_config) == ESP_OK)
     {
@@ -165,7 +174,7 @@ void CANParser::reinitializeTWAI()
         Serial.println("✗ Failed to reinstall CAN driver");
         return;
     }
-    
+
     // Start TWAI driver
     if (twai_start() == ESP_OK)
     {
@@ -181,7 +190,7 @@ void CANParser::update()
 {
     // Check for network sync loss (no messages for NETWORK_SYNC_TIMEOUT)
     unsigned long now = millis();
-    if (network_synced && data.last_can_message_time > 0 && 
+    if (network_synced && data.last_can_message_time > 0 &&
         (now - data.last_can_message_time) > NETWORK_SYNC_TIMEOUT)
     {
         Serial.println("⚠ CAN network sync lost - reinitializing TWAI");
@@ -205,7 +214,7 @@ void CANParser::update()
         messages_processed++;
         data.data_valid = true;
         data.last_can_message_time = millis(); // Track CAN bus activity
-        
+
         // Mark network as synced when receiving messages
         if (!network_synced)
         {
@@ -255,6 +264,9 @@ void CANParser::update()
             break;
         case KOMBI_K1_ID: // Kombi_k1 (0x621): Washer fluid warning
             parseWasherFluidMessage(message);
+            break;
+        case MDISPLAY_1_ID: // mDisplay_1 (0x62F): Display and MFA reset signals
+            parseDisplayResetMessage(message);
             break;
         }
     }
@@ -553,6 +565,37 @@ void CANParser::parseWasherFluidMessage(twai_message_t &msg)
     // KO1_WaschWasser: 2|1@1+ (1,0) [0|1]
     // Bit 2 (byte 0, bit 2)
     data.warning_washer_fluid = (msg.data[0] >> 2) & 0x01;
+}
+
+void CANParser::parseDisplayResetMessage(twai_message_t &msg)
+{
+    // mDisplay_1 (0x62F) signals from vw_pq.dbc:
+    // All signals are single bits in byte 0
+    data.display_reset = (msg.data[0] >> 1) & 0x01;        // bit 1: DY1_Reset
+    data.display_global_reset = (msg.data[0] >> 2) & 0x01; // bit 2: DY1_Global_Reset
+    data.mfa_reset = (msg.data[0] >> 6) & 0x01;            // bit 6: DY1_MFA_Reset
+
+    // Check for rising edge on any reset signal and trigger trip reset
+    if (data.display_reset && !last_display_reset)
+    {
+        Serial.println("Trip reset triggered by DY1_Reset (mDisplay_1)");
+        resetTrip();
+    }
+    else if (data.display_global_reset && !last_display_global_reset)
+    {
+        Serial.println("Trip reset triggered by DY1_Global_Reset (mDisplay_1)");
+        resetTrip();
+    }
+    else if (data.mfa_reset && !last_mfa_reset)
+    {
+        Serial.println("Trip reset triggered by DY1_MFA_Reset (mDisplay_1)");
+        resetTrip();
+    }
+
+    // Update previous states for edge detection
+    last_display_reset = data.display_reset;
+    last_display_global_reset = data.display_global_reset;
+    last_mfa_reset = data.mfa_reset;
 }
 
 void CANParser::enableLogging()

@@ -8,27 +8,27 @@
 // Signal names and descriptions from vw_pq.dbc
 struct VehicleData
 {
-    float speed;               // Geschwindigkeit__Kombi_1_ (km/h)
-    float instant_consumption; // MO5_Verbrauch (l/100km, negative = L/h for idle)
-    float average_consumption; // Average fuel consumption (l/100km)
-    float coolant_temp;        // MO2_Kuehlm_T (°C)
-    float trip_fuel_used;      // Trip fuel used (liters)
-    float trip_distance;       // Trip distance (km)
-    uint32_t total_fuel_ul;    // Total fuel in µl
-    bool data_valid;           // true if receiving data
-    bool door_driver;          // Fahrertuer_geoeffnet (driver door open)
-    bool door_passenger;       // Beifahrertuer_geoeffnet (passenger door open)
-    bool door_rear_left;       // Tuer_hinten_links_geoeffnet (rear left door open)
-    bool door_rear_right;      // Tuer_hinten_rechts_geoeffnet (rear right door open)
-    bool door_hood;            // Motorhaube_geoeffnet (hood open)
-    bool door_trunk;           // Heckdeckel_geoeffnet (trunk open)
-    float cruise_set_speed;    // MO2_GRA_Soll (cruise control set speed, km/h)
+    float speed;                   // Geschwindigkeit__Kombi_1_ (km/h)
+    float instant_consumption;     // MO5_Verbrauch (l/100km, negative = L/h for idle)
+    float average_consumption;     // Average fuel consumption (l/100km)
+    float coolant_temp;            // MO2_Kuehlm_T (°C)
+    float trip_fuel_used;          // Trip fuel used (liters)
+    float trip_distance;           // Trip distance (km)
+    uint32_t total_fuel_ul;        // Total fuel in µl
+    bool data_valid;               // true if receiving data
+    bool door_driver;              // Fahrertuer_geoeffnet (driver door open)
+    bool door_passenger;           // Beifahrertuer_geoeffnet (passenger door open)
+    bool door_rear_left;           // Tuer_hinten_links_geoeffnet (rear left door open)
+    bool door_rear_right;          // Tuer_hinten_rechts_geoeffnet (rear right door open)
+    bool door_hood;                // Motorhaube_geoeffnet (hood open)
+    bool door_trunk;               // Heckdeckel_geoeffnet (trunk open)
+    float cruise_set_speed;        // MO2_GRA_Soll (cruise control set speed, km/h)
     uint8_t cruise_control_status; // MO2_Sta_GRA (cruise control status, 0=off)
-    float outside_temp;        // Aussentemperatur_gefiltert (°C)
-    float fuel_level;          // Tankinhalt (liters)
-    uint32_t odometer;         // Kilometerstand (km)
-    float average_speed;       // Average speed (km/h)
-    uint32_t time_driven;      // Time driven (seconds)
+    float outside_temp;            // Aussentemperatur_gefiltert (°C)
+    float fuel_level;              // Tankinhalt (liters)
+    uint32_t odometer;             // Kilometerstand (km)
+    float average_speed;           // Average speed (km/h)
+    uint32_t time_driven;          // Time driven (seconds)
 
     // Warning indicators from Kombi_1 (0x320)
     bool warning_low_fuel;     // Tankwarnung (bit 23)
@@ -55,6 +55,11 @@ struct VehicleData
 
     // Washer fluid warning from Kombi_k1 (0x621)
     bool warning_washer_fluid; // KO1_WaschWasser (washer fluid warning)
+
+    // Display reset signals from mDisplay_1 (0x62F)
+    bool display_reset;        // DY1_Reset (bit 1)
+    bool display_global_reset; // DY1_Global_Reset (bit 2)
+    bool mfa_reset;            // DY1_MFA_Reset (bit 6)
 
     // CAN bus activity tracking
     unsigned long last_can_message_time; // Timestamp of last received message
@@ -85,6 +90,11 @@ private:
     unsigned long last_sync_check_time;
     void reinitializeTWAI();
 
+    // Display reset signal edge detection (for trip reset)
+    bool last_display_reset;
+    bool last_display_global_reset;
+    bool last_mfa_reset;
+
     // CAN message logging
     bool loggingEnabled;
     unsigned long startTime;
@@ -104,6 +114,7 @@ private:
     void parseOilTempMessage(twai_message_t &msg);        // Motor_7 (0x555)
     void parseLowBeamMessage(twai_message_t &msg);        // Licht_1 (0x531)
     void parseWasherFluidMessage(twai_message_t &msg);    // Kombi_k1 (0x621)
+    void parseDisplayResetMessage(twai_message_t &msg);   // mDisplay_1 (0x62F)
 
     void updateDistanceToEmpty(); // Calculate distance to empty
 
