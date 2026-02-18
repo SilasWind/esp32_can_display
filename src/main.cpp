@@ -1,7 +1,13 @@
 #include <Arduino.h>
 #include "can_parser.h"
 #include "display_manager.h"
+
+// Debug mode - enables GPIO button fallback (for testing without car)
+// #define DEBUG_MODE
+
+#ifdef DEBUG_MODE
 #include "button_manager.h"
+#endif
 
 // Steering wheel button values from Lenkradtasten (0x5C1)
 #define SW_BTN_NO_BUTTON 0
@@ -17,19 +23,29 @@
 // Create objects
 CANParser canParser;
 DisplayManager display;
+
+#ifdef DEBUG_MODE
 ButtonManager buttons;
+#endif
 
 // Button debouncing for CAN steering wheel buttons
 uint8_t lastSteeringButton = SW_BTN_NO_BUTTON;
 unsigned long lastButtonTime = 0;
 const unsigned long BUTTON_DEBOUNCE_MS = 50;
 
+// Long press detection for OK button (trip reset)
+unsigned long okButtonPressTime = 0;
+bool okLongPressHandled = false;
+const unsigned long OK_LONG_PRESS_MS = 2000; // 2 seconds
+
 void setup()
 {
     Serial.begin(115200);
 
-    // Initialize buttons
+#ifdef DEBUG_MODE
+    // Initialize GPIO buttons (debug/testing only)
     buttons.begin();
+#endif
 
     // Initialize display (backlight turns on automatically at 100%)
     Serial.println("Initializing display...");
@@ -57,8 +73,10 @@ void loop()
     // Update display
     display.update(data);
 
-    // Update button states
+#ifdef DEBUG_MODE
+    // Update GPIO button states (debug/testing only)
     buttons.update();
+#endif
 
     // Handle steering wheel button presses (CAN-based, priority over GPIO)
     bool steeringButtonPressed = false;
@@ -118,9 +136,29 @@ void loop()
     if (data.steering_button == SW_BTN_NO_BUTTON)
     {
         lastSteeringButton = SW_BTN_NO_BUTTON;
+        okButtonPressTime = 0;
+        okLongPressHandled = false;
     }
 
-    // Handle GPIO button presses (fallback when steering wheel not used)
+    // Track OK button press time for long press detection
+    if (data.steering_button == SW_BTN_OK && okButtonPressTime == 0)
+    {
+        okButtonPressTime = currentTime;
+    }
+
+    // Handle OK long press (2 seconds) for trip reset
+    if (data.steering_button == SW_BTN_OK &&
+        okButtonPressTime > 0 &&
+        !okLongPressHandled &&
+        (currentTime - okButtonPressTime) >= OK_LONG_PRESS_MS)
+    {
+        canParser.resetTrip();
+        okLongPressHandled = true;
+        Serial.println("Steering: OK long press (2s) → Trip reset!");
+    }
+
+#ifdef DEBUG_MODE
+    // Handle GPIO button presses (fallback for testing without car)
     if (!steeringButtonPressed && buttons.isSwitchScreenPressed())
     {
         // Toggle menu on/off
@@ -175,4 +213,5 @@ void loop()
         canParser.resetTrip();
         Serial.println("CONFIRM long press → Trip reset!");
     }
+#endif
 }

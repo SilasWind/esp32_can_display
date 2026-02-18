@@ -47,6 +47,9 @@ struct VehicleData
     // Ignition state from mZAS_Status (0x2C3)
     bool ignition_on; // ZS1_ZAS_Kl_15 (ignition on/off)
 
+    // Engine RPM from Motor_1 (0x280)
+    float rpm; // Motordrehzahl (U/min)
+
     // Oil temperature from Motor_7 (0x555)
     float oil_temp; // MO7_Oeltemperatur (°C)
 
@@ -101,6 +104,7 @@ private:
     void logCANMessage(const twai_message_t &msg);
 
     // Parsing functions for DBC signals
+    void parseRPMMessage(twai_message_t &msg);            // Motor_1 (0x280)
     void parseFuelMessage(twai_message_t &msg);           // Motor_5 (0x480)
     void parseSpeedMessage(twai_message_t &msg);          // Kombi_1 (0x320)
     void parseCoolantTempMessage(twai_message_t &msg);    // Motor_2 (0x288)

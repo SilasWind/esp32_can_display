@@ -11,6 +11,7 @@
 #define NETWORK_SYNC_TIMEOUT 5000
 
 // Message IDs (hex)
+#define MOTOR_1_ID 0x280      // 640 decimal, Motor_1: Engine RPM
 #define MOTOR_5_ID 0x480      // 1152 decimal, Motor_5: Fuel consumption, overflow, etc.
 #define KOMBI_1_ID 0x320      // 800 decimal, Kombi_1: Speed, fuel level
 #define MOTOR_2_ID 0x288      // 648 decimal, Motor_2: Coolant temp, cruise control
@@ -52,6 +53,7 @@ CANParser::CANParser()
     Serial.printf("Loaded odometer from NVS: %u km\n", data.odometer);
     data.average_speed = 0;
     data.time_driven = 0;
+    data.rpm = 0;
     data.steering_button = 0;
     data.ignition_on = false;
     data.oil_temp = 0;
@@ -230,6 +232,9 @@ void CANParser::update()
 
         switch (message.identifier)
         {
+        case MOTOR_1_ID: // Motor_1 (0x280): Engine RPM
+            parseRPMMessage(message);
+            break;
         case MOTOR_5_ID: // Motor_5 (0x480): Fuel consumption, overflow
             parseFuelMessage(message);
             break;
@@ -271,44 +276,63 @@ void CANParser::update()
         }
     }
 
-    // Update trip distance
-    now = millis();
-
-    // Initialize on first call
-    if (last_trip_update == 0)
+    // Skip trip calculations when engine is not running to save power
+    // Only update trip metrics when engine is actually running (RPM > 0)
+    // Still process CAN messages above to track engine state changes
+    if (data.ignition_on && data.rpm > 0)
     {
+        // Update trip distance
+        now = millis();
+
+        // Initialize on first call
+        if (last_trip_update == 0)
+        {
+            last_trip_update = now;
+        }
+
+        float elapsed_sec = (now - last_trip_update) / 1000.0;
+
+        // Update time driven (total elapsed time, including stopped time)
+        time_driven_fractional += elapsed_sec;
+        data.time_driven = (uint32_t)time_driven_fractional;
+
+        // Update trip distance (only when moving)
+        if (data.speed > 0)
+        {
+            float distance_km = (data.speed / 3600.0) * elapsed_sec;
+            data.trip_distance += distance_km;
+        }
         last_trip_update = now;
+
+        // Calculate average consumption
+        if (data.trip_distance >= 0.01)
+        {
+            float fuel_liters = data.total_fuel_ul / 1000000.0;
+            data.average_consumption = (fuel_liters / data.trip_distance) * 100.0;
+        }
+
+        // Calculate average speed (trip distance / time driven)
+        if (data.time_driven > 0)
+        {
+            data.average_speed = (data.trip_distance / data.time_driven) * 3600.0; // km/h
+        }
+
+        // Update calculated fields
+        updateDistanceToEmpty();
     }
-
-    float elapsed_sec = (now - last_trip_update) / 1000.0;
-
-    // Update time driven (total elapsed time, including stopped time)
-    time_driven_fractional += elapsed_sec;
-    data.time_driven = (uint32_t)time_driven_fractional;
-
-    // Update trip distance (only when moving)
-    if (data.speed > 0)
+    else
     {
-        float distance_km = (data.speed / 3600.0) * elapsed_sec;
-        data.trip_distance += distance_km;
+        // Engine not running: reset trip update timer to prevent time jump when engine starts
+        last_trip_update = millis();
     }
-    last_trip_update = now;
+}
 
-    // Calculate average consumption
-    if (data.trip_distance >= 0.01)
-    {
-        float fuel_liters = data.total_fuel_ul / 1000000.0;
-        data.average_consumption = (fuel_liters / data.trip_distance) * 100.0;
-    }
-
-    // Calculate average speed (trip distance / time driven)
-    if (data.time_driven > 0)
-    {
-        data.average_speed = (data.trip_distance / data.time_driven) * 3600.0; // km/h
-    }
-
-    // Update calculated fields
-    updateDistanceToEmpty();
+void CANParser::parseRPMMessage(twai_message_t &msg)
+{
+    // Motor_1 (0x280) signals from vw_pq.dbc:
+    // Motordrehzahl: Engine RPM, bits 16-31 (16-bit, little-endian), scale 0.25
+    uint16_t raw_rpm = msg.data[2] | (msg.data[3] << 8);
+    data.rpm = raw_rpm * 0.25; // RPM (U/min)
 }
 
 void CANParser::parseFuelMessage(twai_message_t &msg)
