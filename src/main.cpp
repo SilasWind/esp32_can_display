@@ -1,6 +1,8 @@
 #include <Arduino.h>
 #include "can_parser.h"
 #include "display_manager.h"
+#include <esp_wifi.h>
+#include <esp_bt.h>
 
 // Debug mode - enables GPIO button fallback (for testing without car)
 // #define DEBUG_MODE
@@ -45,6 +47,12 @@ const unsigned long OK_LONG_PRESS_MS = 2000; // 2 seconds
 void setup()
 {
     Serial.begin(115200);
+
+    // Disable WiFi and Bluetooth to save power (not used in this application)
+    esp_wifi_stop();
+    esp_wifi_deinit();
+    esp_bt_controller_disable();
+    Serial.println("✓ WiFi and Bluetooth disabled for power saving");
 
     // Start at high CPU frequency for initialization
     setCpuFrequencyMhz(CPU_FREQ_HIGH);
