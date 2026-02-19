@@ -88,6 +88,9 @@ CANParser::CANParser()
     last_display_reset = false;
     last_display_global_reset = false;
     last_mfa_reset = false;
+
+    // Power optimization: default to normal message processing rate
+    maxMessagesPerUpdate = 32; // Process up to 32 messages per update cycle
 }
 
 void CANParser::begin()
@@ -205,12 +208,12 @@ void CANParser::update()
     twai_message_t message;
 
     // Limit messages processed per update to avoid blocking the display
-    // Real car CAN buses can have 200-500 msgs/sec; process max 100 per loop
-    const int MAX_MESSAGES_PER_UPDATE = 32;
+    // Real car CAN buses can have 200-500 msgs/sec
+    // Use configurable limit to allow power optimization (default: 32)
     int messages_processed = 0;
 
     // Read available messages (with limit)
-    while (messages_processed < MAX_MESSAGES_PER_UPDATE &&
+    while (messages_processed < maxMessagesPerUpdate &&
            twai_receive(&message, pdMS_TO_TICKS(0)) == ESP_OK)
     {
         messages_processed++;

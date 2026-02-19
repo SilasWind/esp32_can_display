@@ -78,10 +78,10 @@ private:
     bool menuNeedsRedraw;
 
     // Backlight control
-    int brightness;           // Current brightness 0-255
-    int dayBrightness;        // Day brightness 0-255 (when headlights off)
-    int nightBrightness;      // Night brightness 0-255 (when headlights on)
-    bool lastLowBeamState;    // Track headlight state for brightness switching
+    int brightness;        // Current brightness 0-255
+    int dayBrightness;     // Day brightness 0-255 (when headlights off)
+    int nightBrightness;   // Night brightness 0-255 (when headlights on)
+    bool lastLowBeamState; // Track headlight state for brightness switching
     const int PWM_CHANNEL = 0;
     const int PWM_FREQ = 5000;
     const int PWM_RESOLUTION = 8; // 8-bit (0-255)
@@ -124,7 +124,7 @@ private:
 
     // Display mode state
     DisplayMode currentDisplayMode;
-    bool debugMode; // When true, prevents display from entering OFF or LIMITED mode
+    bool debugMode;                                        // When true, prevents display from entering OFF or LIMITED mode
     static constexpr unsigned long CAN_TIMEOUT_MS = 10000; // 10 seconds without CAN = asleep
 
     // Golf 7 MFD layout functions
@@ -172,10 +172,13 @@ public:
 
     // Time control
     void setTime(int hours, int minutes);
-    
+
     // Debug control
     void setDebugMode(bool enabled); // When true, keeps display in FULL mode regardless of ignition/CAN state
     bool isDebugMode() { return debugMode; }
+
+    // Display mode query (for power management)
+    DisplayMode getDisplayMode() const { return currentDisplayMode; }
 };
 
 #endif

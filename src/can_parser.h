@@ -103,6 +103,9 @@ private:
     unsigned long startTime;
     void logCANMessage(const twai_message_t &msg);
 
+    // Power optimization: adjustable message processing rate
+    int maxMessagesPerUpdate;
+
     // Parsing functions for DBC signals
     void parseRPMMessage(twai_message_t &msg);            // Motor_1 (0x280)
     void parseFuelMessage(twai_message_t &msg);           // Motor_5 (0x480)
@@ -131,6 +134,12 @@ public:
     void enableLogging();
     void disableLogging();
     bool isLogging() { return loggingEnabled; }
+
+    // Power optimization: set max CAN messages processed per update cycle
+    // Lower values reduce CPU usage but may miss button presses or fast-changing data
+    // Default: 32 messages/update (good for full operation)
+    // Power save: 8 messages/update (sufficient for monitoring ignition/CAN activity)
+    void setMaxMessagesPerUpdate(int max) { maxMessagesPerUpdate = max; }
 };
 
 #endif

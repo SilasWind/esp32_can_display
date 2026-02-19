@@ -9,6 +9,10 @@
 #include "button_manager.h"
 #endif
 
+// Power management
+#define CPU_FREQ_HIGH 240 // MHz - Full performance mode
+#define CPU_FREQ_LOW 80   // MHz - Power saving mode
+
 // Steering wheel button values from Lenkradtasten (0x5C1)
 #define SW_BTN_NO_BUTTON 0
 #define SW_BTN_VOLUME_UP 6
@@ -41,6 +45,10 @@ const unsigned long OK_LONG_PRESS_MS = 2000; // 2 seconds
 void setup()
 {
     Serial.begin(115200);
+
+    // Start at high CPU frequency for initialization
+    setCpuFrequencyMhz(CPU_FREQ_HIGH);
+    Serial.printf("CPU frequency: %d MHz\n", getCpuFrequencyMhz());
 
 #ifdef DEBUG_MODE
     // Initialize GPIO buttons (debug/testing only)
@@ -214,4 +222,53 @@ void loop()
         Serial.println("CONFIRM long press → Trip reset!");
     }
 #endif
+
+    // Power management: adjust CPU frequency and loop delay based on display mode
+    static DisplayManager::DisplayMode lastDisplayMode = DisplayManager::DisplayMode::FULL;
+    DisplayManager::DisplayMode currentMode = display.getDisplayMode();
+
+    // Change CPU frequency when display mode changes
+    if (currentMode != lastDisplayMode)
+    {
+        if (currentMode == DisplayManager::DisplayMode::OFF)
+        {
+            // Screen off: reduce CPU to minimum
+            setCpuFrequencyMhz(CPU_FREQ_LOW);
+            // Reduce CAN message processing to minimum (just enough to detect wake-up)
+            canParser.setMaxMessagesPerUpdate(8);
+            Serial.printf("Power save: CPU → %d MHz, CAN → 8 msg/update (screen OFF)\n", getCpuFrequencyMhz());
+        }
+        else if (currentMode == DisplayManager::DisplayMode::LIMITED)
+        {
+            // Limited mode: use low CPU frequency
+            setCpuFrequencyMhz(CPU_FREQ_LOW);
+            // Moderate CAN message processing
+            canParser.setMaxMessagesPerUpdate(16);
+            Serial.printf("Power save: CPU → %d MHz, CAN → 16 msg/update (screen LIMITED)\n", getCpuFrequencyMhz());
+        }
+        else // FULL mode
+        {
+            // Full mode: use high CPU frequency
+            setCpuFrequencyMhz(CPU_FREQ_HIGH);
+            // Full CAN message processing for responsive UI
+            canParser.setMaxMessagesPerUpdate(32);
+            Serial.printf("Performance: CPU → %d MHz, CAN → 32 msg/update (screen FULL)\n", getCpuFrequencyMhz());
+        }
+        lastDisplayMode = currentMode;
+    }
+
+    // Add delay to reduce power consumption
+    // Longer delay when screen is off, shorter when active
+    if (currentMode == DisplayManager::DisplayMode::OFF)
+    {
+        delay(100); // 100ms delay = ~10 Hz update rate (sufficient for CAN monitoring)
+    }
+    else if (currentMode == DisplayManager::DisplayMode::LIMITED)
+    {
+        delay(50); // 50ms delay = ~20 Hz update rate (responsive enough for limited display)
+    }
+    else // FULL mode
+    {
+        delay(20); // 20ms delay = ~50 Hz update rate (smooth UI updates)
+    }
 }
