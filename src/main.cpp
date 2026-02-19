@@ -271,12 +271,4 @@ void loop()
     {
         delay(100); // 100ms delay = ~10 Hz update rate (sufficient for CAN monitoring)
     }
-    else if (currentMode == DisplayManager::DisplayMode::LIMITED)
-    {
-        delay(50); // 50ms delay = ~20 Hz update rate (responsive enough for limited display)
-    }
-    else // FULL mode
-    {
-        delay(20); // 20ms delay = ~50 Hz update rate (smooth UI updates)
-    }
 }
