@@ -27,7 +27,7 @@ int16_t png_ypos = 0;
 #define ICONS18FONT &Icons18pt7b
 #define ROBOTO14FONT &__Roboto_Regular14pt8b
 #define FREESANS24FONT &NewFreeSans24pt7b
-#define MAX_IMAGE_WIDTH 120 // For 116px wide car images
+#define MAX_IMAGE_WIDTH 120
 
 // PNG draw callback with transparency support
 int pngDraw(PNGDRAW *pDraw)
@@ -66,7 +66,7 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
 
     brightness = dayBrightness; // Start with day brightness
     lastLowBeamState = false;
-    debugMode = false; // Debug mode off by default
+    debugMode = false;
 
     Serial.printf("Loaded brightness from NVS: Day=%d/255 (%d%%), Night=%d/255 (%d%%)\n",
                   dayBrightness, (dayBrightness * 100) / 255,
@@ -107,7 +107,7 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
     last_car_visualization_shown = false;
 
     // Display mode
-    currentDisplayMode = DisplayMode::FULL; // Start in full mode
+    currentDisplayMode = DisplayMode::FULL;
 
     // Set TFT pointer for PNG callback
     tft_ptr = &tft;
@@ -136,7 +136,7 @@ void DisplayManager::begin()
     // Initialize backlight PWM
     ledcSetup(PWM_CHANNEL, PWM_FREQ, PWM_RESOLUTION);
     ledcAttachPin(TFT_LED_PIN, PWM_CHANNEL);
-    ledcWrite(PWM_CHANNEL, brightness); // Turn on at 100%
+    ledcWrite(PWM_CHANNEL, brightness);
 
     Serial.println("✓ Backlight initialized");
 
@@ -239,7 +239,7 @@ void DisplayManager::update(VehicleData &data)
         switch (currentDisplayMode)
         {
         case DisplayMode::OFF:
-            // Screen off - turn off backlight
+            // Screen off: turn off backlight
             if (brightness != 0)
             {
                 backlightOff();
@@ -777,8 +777,8 @@ void DisplayManager::drawOutsideTemp(VehicleData &data)
         // Clear entire area including icon space
         tft.fillRect(90, 390, 140, 35, COLOR_BG);
 
-        // Check if we need to show snowflake icon (temp < 4°C)
-        bool showSnowflake = (outside_temp < 4.0);
+        // Check if we need to show snowflake icon (temp <= 4°C)
+        bool showSnowflake = (outside_temp <= 4.0);
 
         if (showSnowflake)
         {
@@ -812,8 +812,8 @@ void DisplayManager::drawCruiseControl(VehicleData &data)
     // Bottom left: Cruise control speed
     float cruise_speed = data.cruise_set_speed;
 
-    // When cruise is disabled (0 km/h or status is 0x00), show odometer instead.
-    bool cruiseActive = (cruise_speed > 0.5f) && (data.cruise_control_status != 0x00);
+    // When cruise is disabled (0 km/h or status is off), show odometer instead.
+    bool cruiseActive = (cruise_speed > 0.5f) && (data.cruise_control_status != 0);
     bool showOdometer = !cruiseActive;
 
     bool needsRedraw = false;
@@ -920,7 +920,7 @@ void DisplayManager::drawLimitedDisplay(VehicleData &data)
 
     if (data.odometer != last_odometer)
     {
-        tft.setFreeFont(&FreeSans12pt7b);
+        tft.setFreeFont(ROBOTO14FONT);
         tft.setCursor(18, 467);
         char odoStr[20];
         if (data.odometer == 0)
@@ -1074,7 +1074,6 @@ DisplayManager::DisplayMode DisplayManager::determineDisplayMode(VehicleData &da
     // Check if CAN bus is active (received a message recently)
     unsigned long timeSinceLastMessage = millis() - data.last_can_message_time;
     bool canActive = timeSinceLastMessage < CAN_TIMEOUT_MS;
-    // TODO: determine the last time a ignition message was received and go to limited mode if no ignition message has been received for a while
 
     // Determine display mode based on CAN activity and ignition state
     if (!canActive)

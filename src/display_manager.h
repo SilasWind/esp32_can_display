@@ -11,7 +11,7 @@
 class DisplayManager
 {
 public:
-    // Center pages (use these in code instead of raw indices)
+    // Center pages
     enum class CenterPage : uint8_t
     {
         Speed,
@@ -31,7 +31,7 @@ public:
     };
 
 private:
-    // ===== Theme (edit these in one place) =====
+    // ===== Theme =====
     // Color values in RGB565
     static constexpr uint16_t COLOR_BG = 0x21ab; // #273345
     static constexpr uint16_t COLOR_TEXT_PRIMARY = TFT_WHITE;
@@ -112,7 +112,7 @@ private:
     bool last_door_rear_right;
     bool last_door_hood;
     bool last_door_trunk;
-    bool last_car_visualization_shown; // Track if car visualization was drawn in last frame
+    bool last_car_visualization_shown;
 
     // Warning state tracking
     bool last_warning_low_fuel;
@@ -127,7 +127,7 @@ private:
     bool debugMode;                                        // When true, prevents display from entering OFF or LIMITED mode
     static constexpr unsigned long CAN_TIMEOUT_MS = 10000; // 10 seconds without CAN = asleep
 
-    // Golf 7 MFD layout functions
+    // MFD layout functions
     void drawStaticElements();
     void drawTime();
     void drawWarnings(VehicleData &data);

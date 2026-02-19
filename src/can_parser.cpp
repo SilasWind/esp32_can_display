@@ -208,7 +208,6 @@ void CANParser::update()
     twai_message_t message;
 
     // Limit messages processed per update to avoid blocking the display
-    // Real car CAN buses can have 200-500 msgs/sec
     // Use configurable limit to allow power optimization (default: 32)
     int messages_processed = 0;
 
