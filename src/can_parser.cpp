@@ -39,6 +39,7 @@ CANParser::CANParser()
     data.cruise_control_status = 0;
     data.outside_temp = 0;
     data.fuel_level = 0;
+    data.displayed_speed = 0;
 
     // Initialize logging
     loggingEnabled = false;
@@ -416,7 +417,11 @@ void CANParser::parseSpeedMessage(twai_message_t &msg)
     // Kombi_1 (0x320) signals from vw_pq.dbc:
     // Geschwindigkeit__Kombi_1_: bits 25-39 (15-bit), scale 0.01
     uint16_t raw_speed = ((msg.data[4] << 7) | (msg.data[3] >> 1)) & 0x7FFF;
-    data.speed = raw_speed * 0.01; // km/h
+    data.speed = (float)raw_speed * 0.01f; // Explicit float conversion and constant
+
+    // Angezeigte_Geschwindigkeit: bits 46-55 (10-bit), scale 0.32
+    uint16_t raw_displayed_speed = ((msg.data[5] >> 6) & 0x03) | (msg.data[6] << 2);
+    data.displayed_speed = raw_displayed_speed * 0.32f;
 }
 
 void CANParser::parseCoolantTempMessage(twai_message_t &msg)

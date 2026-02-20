@@ -9,6 +9,7 @@
 struct VehicleData
 {
     float speed;                   // Geschwindigkeit__Kombi_1_ (km/h)
+    float displayed_speed;         // Angezeigte_Geschwindigkeit (km/h)
     float instant_consumption;     // MO5_Verbrauch (l/100km, negative = L/h for idle)
     float average_consumption;     // Average fuel consumption (l/100km)
     float coolant_temp;            // MO2_Kuehlm_T (°C)

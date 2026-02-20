@@ -444,7 +444,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
     switch (mode)
     {
     case CenterPage::Speed:
-        value = data.speed;
+        value = data.displayed_speed;
         label = "Geschwindigkeit";
         unit = "km/h";
         break;
