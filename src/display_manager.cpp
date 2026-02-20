@@ -53,7 +53,9 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
                                    menuBrightnessPrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
                                    menuTimePrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
                                    avgSpeedPrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
-                                   timeDrivenPrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG)
+                                   timeDrivenPrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
+                                   instantConsumptionPrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
+                                   avgConsumptionPrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG)
 {
     centerPageIndex = 0; // Start with first page in order
 
@@ -88,6 +90,8 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
     last_time_driven = 0;
     last_coolant_temp = -999;
     last_oil_temp = -999;
+    last_instant_consumption = -999;
+    last_average_consumption = -999;
 
     // Warning state tracking
     last_warning_low_fuel = false;
@@ -424,8 +428,7 @@ DisplayManager::CenterPage DisplayManager::getCenterPage() const
     // Reorder center pages here (the enum values stay stable)
     static constexpr CenterPage kOrder[NUM_CENTER_PAGES] = {
         CenterPage::Speed,
-        CenterPage::InstantConsumption,
-        CenterPage::AverageConsumption,
+        CenterPage::Consumption,
         CenterPage::DistanceToEmpty,
         CenterPage::Temperatures,
         CenterPage::AvgSpeedAndTime,
@@ -448,17 +451,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
         label = "Geschwindigkeit";
         unit = "km/h";
         break;
-    case CenterPage::InstantConsumption:
-        value = data.instant_consumption;
-        label = "Momentan";
-        unit = data.instant_consumption < 0 ? "l/h" : "l/100km";
-        if (value < 0)
-            value = -value; // Show positive value
-        break;
-    case CenterPage::AverageConsumption:
-        value = data.average_consumption;
-        label = "Durchschnitt";
-        unit = "l/100km";
+    case CenterPage::Consumption:
         break;
     case CenterPage::DistanceToEmpty:
         value = data.distance_to_empty;
@@ -469,6 +462,103 @@ void DisplayManager::drawCenterData(VehicleData &data)
         break;
     case CenterPage::AvgSpeedAndTime:
         break;
+    }
+
+    // Special handling for Consumption
+    if (mode == CenterPage::Consumption)
+    {
+        bool modeChanged = ((int)mode != last_center_mode);
+        bool instantChanged = abs(data.instant_consumption - last_instant_consumption) > 0.1;
+        bool avgChanged = abs(data.average_consumption - last_average_consumption) > 0.1;
+
+        if (modeChanged || instantChanged || avgChanged)
+        {
+            if (modeChanged)
+            {
+                tft.fillRect(10, 75, 300, 310, COLOR_BG); // Clear entire center area
+            }
+
+            // Draw instant consumption section (top half)
+            int instantY = 180;
+
+            // Always draw icon when mode changed
+            if (modeChanged)
+            {
+                tft.setFreeFont(ICONS24FONT);
+                tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+                tft.setCursor(50, instantY + 4);
+                tft.printf("\u0024"); // Clock icon
+            }
+
+            // Draw instant consumption value
+            if (modeChanged || instantChanged)
+            {
+                char instantStr[20];
+                tft.setFreeFont(FREESANS24FONT);
+
+                float displayValue = data.instant_consumption;
+                if (displayValue < 0)
+                    displayValue = -displayValue; // Show positive value
+
+                if (displayValue < 0.1)
+                {
+                    sprintf(instantStr, "-- l/100km");
+                }
+                else if (data.instant_consumption < 0)
+                {
+                    // Idle consumption in l/h
+                    sprintf(instantStr, "%.1f l/h", displayValue);
+                }
+                else
+                {
+                    sprintf(instantStr, "%.1f l/100km", displayValue);
+                }
+
+                tft.setCursor(110, instantY);
+                instantConsumptionPrint.print(instantStr);
+            }
+
+            // Draw average consumption section (bottom half)
+            int avgY = 300;
+
+            // Always draw icon when mode changed
+            if (modeChanged)
+            {
+                tft.setFreeFont(ICONS24FONT);
+                tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+                tft.setCursor(50, avgY + 2);
+                tft.printf("\u0029"); // Average icon
+            }
+
+            // Draw average consumption value
+            if (modeChanged || avgChanged)
+            {
+                char avgStr[20];
+                tft.setFreeFont(FREESANS24FONT);
+
+                if (data.average_consumption < 0.1)
+                {
+                    sprintf(avgStr, "-- l/100km");
+                }
+                else
+                {
+                    sprintf(avgStr, "%.1f l/100km", data.average_consumption);
+                }
+
+                tft.setCursor(110, avgY);
+                avgConsumptionPrint.print(avgStr);
+            }
+
+            // Update last values after drawing
+            last_instant_consumption = data.instant_consumption;
+            last_average_consumption = data.average_consumption;
+            last_center_mode = (int)mode;
+
+            // Reset text datum to default
+            tft.setTextDatum(TL_DATUM);
+        }
+
+        return; // Skip the standard drawing logic below
     }
 
     // Special handling for Temperatures
@@ -1125,6 +1215,8 @@ void DisplayManager::updateDisplayMode(VehicleData &data)
             last_time_driven = 0;
             last_coolant_temp = -999;
             last_oil_temp = -999;
+            last_instant_consumption = -999;
+            last_average_consumption = -999;
 
             // Reset door tracking to force car visualization redraw
             last_door_driver = !data.door_driver;
@@ -1197,6 +1289,8 @@ void DisplayManager::toggleMenu()
         last_warning_brake = 255;
         last_coolant_temp = -999;
         last_oil_temp = -999;
+        last_instant_consumption = -999;
+        last_average_consumption = -999;
     }
 }
 

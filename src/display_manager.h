@@ -15,8 +15,7 @@ public:
     enum class CenterPage : uint8_t
     {
         Speed,
-        InstantConsumption,
-        AverageConsumption,
+        Consumption,
         DistanceToEmpty,
         Temperatures,
         AvgSpeedAndTime
@@ -44,16 +43,18 @@ private:
     static constexpr uint16_t COLOR_DISABLED = TFT_DARKGREY;
 
     TFT_eSPI tft;
-    FlickerFreePrint<TFT_eSPI> centerValuePrint;    // Flicker-free printing for center value
-    FlickerFreePrint<TFT_eSPI> timePrint;           // Flicker-free printing for clock
-    FlickerFreePrint<TFT_eSPI> cruisePrint;         // Flicker-free printing for cruise speed
-    FlickerFreePrint<TFT_eSPI> tripPrint;           // Flicker-free printing for trip distance
-    FlickerFreePrint<TFT_eSPI> menuBrightnessPrint; // Flicker-free printing for menu brightness value
-    FlickerFreePrint<TFT_eSPI> menuTimePrint;       // Flicker-free printing for menu time value
-    FlickerFreePrint<TFT_eSPI> avgSpeedPrint;       // Flicker-free printing for average speed
-    FlickerFreePrint<TFT_eSPI> timeDrivenPrint;     // Flicker-free printing for time driven
+    FlickerFreePrint<TFT_eSPI> centerValuePrint;        // Flicker-free printing for center value
+    FlickerFreePrint<TFT_eSPI> timePrint;               // Flicker-free printing for clock
+    FlickerFreePrint<TFT_eSPI> cruisePrint;             // Flicker-free printing for cruise speed
+    FlickerFreePrint<TFT_eSPI> tripPrint;               // Flicker-free printing for trip distance
+    FlickerFreePrint<TFT_eSPI> menuBrightnessPrint;     // Flicker-free printing for menu brightness value
+    FlickerFreePrint<TFT_eSPI> menuTimePrint;           // Flicker-free printing for menu time value
+    FlickerFreePrint<TFT_eSPI> avgSpeedPrint;           // Flicker-free printing for average speed
+    FlickerFreePrint<TFT_eSPI> timeDrivenPrint;         // Flicker-free printing for time driven
+    FlickerFreePrint<TFT_eSPI> instantConsumptionPrint; // Flicker-free printing for instant consumption
+    FlickerFreePrint<TFT_eSPI> avgConsumptionPrint;     // Flicker-free printing for average consumption
 
-    static constexpr uint8_t NUM_CENTER_PAGES = 6;
+    static constexpr uint8_t NUM_CENTER_PAGES = 5;
     uint8_t centerPageIndex; // Index into CenterPage order table
 
     CenterPage getCenterPage() const;
@@ -104,6 +105,8 @@ private:
     uint32_t last_time_driven;           // Track time driven
     float last_coolant_temp;             // Track coolant temperature
     float last_oil_temp;                 // Track oil temperature
+    float last_instant_consumption;      // Track instant consumption
+    float last_average_consumption;      // Track average consumption
 
     // Door visualization state tracking
     bool last_door_driver;
