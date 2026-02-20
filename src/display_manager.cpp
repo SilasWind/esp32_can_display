@@ -411,7 +411,7 @@ void DisplayManager::drawTime()
     {
         tft.setFreeFont(&FreeSans18pt7b);
         tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-        tft.setCursor(20, 35);
+        tft.setCursor(20, 45);
 
         timePrint.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
         char timeStr[6];
