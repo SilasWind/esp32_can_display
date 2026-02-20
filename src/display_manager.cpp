@@ -409,7 +409,7 @@ void DisplayManager::drawTime()
 
     if (hours != last_hours || minutes != last_minutes)
     {
-        tft.setFreeFont(ROBOTO14FONT);
+        tft.setFreeFont(&FreeSans18pt7b);
         tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
         tft.setCursor(20, 35);
 
