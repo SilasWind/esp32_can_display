@@ -471,6 +471,10 @@ void DisplayManager::drawCenterData(VehicleData &data)
         bool instantChanged = abs(data.instant_consumption - last_instant_consumption) > 0.1;
         bool avgChanged = abs(data.average_consumption - last_average_consumption) > 0.1;
 
+        // Determine which unit to display
+        bool isIdleMode = (data.instant_consumption < 0);
+        const char *unitText = isIdleMode ? "l/h" : "l/100km";
+
         if (modeChanged || instantChanged || avgChanged)
         {
             if (modeChanged)
@@ -478,15 +482,46 @@ void DisplayManager::drawCenterData(VehicleData &data)
                 tft.fillRect(10, 75, 300, 310, COLOR_BG); // Clear entire center area
             }
 
-            // Draw instant consumption section (top half)
-            int instantY = 180;
+            // Draw average consumption section (top half)
+            int avgY = 180;
 
             // Always draw icon when mode changed
             if (modeChanged)
             {
                 tft.setFreeFont(ICONS24FONT);
                 tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-                tft.setCursor(50, instantY + 4);
+                tft.setCursor(70, avgY + 2);
+                tft.printf("\u0029"); // Average icon
+            }
+
+            // Draw average consumption value
+            if (modeChanged || avgChanged)
+            {
+                char avgStr[20];
+                tft.setFreeFont(FREESANS24FONT);
+
+                if (data.average_consumption < 0.1)
+                {
+                    sprintf(avgStr, "--");
+                }
+                else
+                {
+                    sprintf(avgStr, "%.1f", data.average_consumption);
+                }
+
+                tft.setCursor(130, avgY);
+                avgConsumptionPrint.print(avgStr);
+            }
+
+            // Draw instant consumption section (bottom half)
+            int instantY = 300;
+
+            // Always draw icon when mode changed
+            if (modeChanged)
+            {
+                tft.setFreeFont(ICONS24FONT);
+                tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+                tft.setCursor(70, instantY + 4);
                 tft.printf("\u0024"); // Clock icon
             }
 
@@ -502,51 +537,25 @@ void DisplayManager::drawCenterData(VehicleData &data)
 
                 if (displayValue < 0.1)
                 {
-                    sprintf(instantStr, "-- l/100km");
-                }
-                else if (data.instant_consumption < 0)
-                {
-                    // Idle consumption in l/h
-                    sprintf(instantStr, "%.1f l/h", displayValue);
+                    sprintf(instantStr, "--");
                 }
                 else
                 {
-                    sprintf(instantStr, "%.1f l/100km", displayValue);
+                    sprintf(instantStr, "%.1f", displayValue);
                 }
 
-                tft.setCursor(110, instantY);
+                tft.setCursor(130, instantY);
                 instantConsumptionPrint.print(instantStr);
             }
 
-            // Draw average consumption section (bottom half)
-            int avgY = 300;
-
-            // Always draw icon when mode changed
-            if (modeChanged)
+            // Draw unit label at the bottom in small font
+            if (modeChanged || instantChanged)
             {
-                tft.setFreeFont(ICONS24FONT);
+                tft.setFreeFont(ROBOTO14FONT);
                 tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-                tft.setCursor(50, avgY + 2);
-                tft.printf("\u0029"); // Average icon
-            }
-
-            // Draw average consumption value
-            if (modeChanged || avgChanged)
-            {
-                char avgStr[20];
-                tft.setFreeFont(FREESANS24FONT);
-
-                if (data.average_consumption < 0.1)
-                {
-                    sprintf(avgStr, "-- l/100km");
-                }
-                else
-                {
-                    sprintf(avgStr, "%.1f l/100km", data.average_consumption);
-                }
-
-                tft.setCursor(110, avgY);
-                avgConsumptionPrint.print(avgStr);
+                tft.setTextDatum(MC_DATUM); // Middle center alignment
+                tft.drawString(unitText, 160, 350);
+                tft.setTextDatum(TL_DATUM); // Reset to top left
             }
 
             // Update last values after drawing
@@ -751,7 +760,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
     if (mode == CenterPage::DistanceToEmpty)
     {
         unsigned long currentTime = millis();
-        if (currentTime - last_dte_update < 30000 && !modeChanged)
+        if (last_dte_update == 0 || (currentTime - last_dte_update < 30000 && !modeChanged))
         {
             valueChanged = false; // Suppress updates unless 30 seconds have passed
         }
@@ -887,7 +896,15 @@ void DisplayManager::drawOutsideTemp(VehicleData &data)
         tft.setTextDatum(TC_DATUM); // Top-center alignment
 
         char tempStr[15];
-        sprintf(tempStr, "%.1f°C", outside_temp);
+        // Display "--" if temperature is above 50°C (likely invalid reading)
+        if (outside_temp > 50.0)
+        {
+            sprintf(tempStr, "--");
+        }
+        else
+        {
+            sprintf(tempStr, "%.1f°C", outside_temp);
+        }
         // Adjust position based on whether snowflake is shown
         int textX = showSnowflake ? 175 : 160;
         tft.drawString(tempStr, textX, 395);
@@ -945,7 +962,8 @@ void DisplayManager::drawCruiseControl(VehicleData &data)
             cruisePrint.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
 
             char cruiseStr[16];
-            sprintf(cruiseStr, "%3.0f km/h", cruise_speed); // Fixed width
+            // Add 8% to match displayed speed (which is higher than actual)
+            sprintf(cruiseStr, "%3.0f km/h", cruise_speed * 1.08); // Fixed width
             cruisePrint.print(cruiseStr);
         }
         else
@@ -986,7 +1004,7 @@ void DisplayManager::drawTripOdometer(VehicleData &data)
         // Right-align by formatting with fixed width and positioning cursor to end at x=310
         // For FreeSans12pt7b, "9999.9 km" is approximately 100 pixels wide
         // Position cursor at 310 - 100 = 210 to right-align near screen edge (320 pixels wide)
-        tft.setCursor(210, 467);
+        tft.setCursor(205, 467);
 
         tripPrint.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
         char tripStr[20];
