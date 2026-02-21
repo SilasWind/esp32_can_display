@@ -23,6 +23,7 @@ struct VehicleData
     bool door_rear_right;          // Tuer_hinten_rechts_geoeffnet (rear right door open)
     bool door_hood;                // Motorhaube_geoeffnet (hood open)
     bool door_trunk;               // Heckdeckel_geoeffnet (trunk open)
+    uint8_t dimming_level;         // Klemme_58d__BSG_Kombi_ (instrument cluster dimming, 0-100%)
     float cruise_set_speed;        // MO2_GRA_Soll (cruise control set speed, km/h)
     uint8_t cruise_control_status; // MO2_Sta_GRA (cruise control status, 0=off)
     float outside_temp;            // Aussentemperatur_gefiltert (°C)
@@ -60,11 +61,6 @@ struct VehicleData
     // Washer fluid warning from Kombi_k1 (0x621)
     bool warning_washer_fluid; // KO1_WaschWasser (washer fluid warning)
 
-    // Display reset signals from mDisplay_1 (0x62F)
-    bool display_reset;        // DY1_Reset (bit 1)
-    bool display_global_reset; // DY1_Global_Reset (bit 2)
-    bool mfa_reset;            // DY1_MFA_Reset (bit 6)
-
     // CAN bus activity tracking
     unsigned long last_can_message_time; // Timestamp of last received message
 };
@@ -94,11 +90,6 @@ private:
     unsigned long last_sync_check_time;
     void reinitializeTWAI();
 
-    // Display reset signal edge detection (for trip reset)
-    bool last_display_reset;
-    bool last_display_global_reset;
-    bool last_mfa_reset;
-
     // CAN message logging
     bool loggingEnabled;
     unsigned long startTime;
@@ -122,7 +113,6 @@ private:
     void parseOilTempMessage(twai_message_t &msg);        // Motor_7 (0x555)
     void parseLowBeamMessage(twai_message_t &msg);        // Licht_1 (0x531)
     void parseWasherFluidMessage(twai_message_t &msg);    // Kombi_k1 (0x621)
-    void parseDisplayResetMessage(twai_message_t &msg);   // mDisplay_1 (0x62F)
 
     void updateDistanceToEmpty(); // Calculate distance to empty
 

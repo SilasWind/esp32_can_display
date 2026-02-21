@@ -35,6 +35,7 @@ CANParser::CANParser()
     data.door_rear_right = false;
     data.door_hood = false;
     data.door_trunk = false;
+    data.dimming_level = 100;
     data.cruise_set_speed = 0;
     data.cruise_control_status = 0;
     data.outside_temp = 0;
@@ -60,9 +61,6 @@ CANParser::CANParser()
     data.oil_temp = 0;
     data.low_beam_on = false;
     data.warning_washer_fluid = false;
-    data.display_reset = false;
-    data.display_global_reset = false;
-    data.mfa_reset = false;
     data.last_can_message_time = 0;
 
     // Odometer persistence
@@ -84,11 +82,6 @@ CANParser::CANParser()
     last_consumption_calc_time = 0;
     last_trip_update = 0;
     time_driven_fractional = 0.0;
-
-    // Display reset signal edge detection
-    last_display_reset = false;
-    last_display_global_reset = false;
-    last_mfa_reset = false;
 
     // Power optimization: default to normal message processing rate
     maxMessagesPerUpdate = 32; // Process up to 32 messages per update cycle
@@ -272,9 +265,6 @@ void CANParser::update()
             break;
         case KOMBI_K1_ID: // Kombi_k1 (0x621): Washer fluid warning
             parseWasherFluidMessage(message);
-            break;
-        case MDISPLAY_1_ID: // mDisplay_1 (0x62F): Display and MFA reset signals
-            parseDisplayResetMessage(message);
             break;
         }
     }
@@ -471,6 +461,11 @@ void CANParser::parseDoorStatusMessage(twai_message_t &msg)
     data.door_rear_right = (msg.data[1] >> 3) & 0x01; // bit 11: Tuer_hinten_rechts_geoeffnet
     data.door_hood = (msg.data[1] >> 4) & 0x01;       // bit 12: Motorhaube_geoeffnet
     data.door_trunk = (msg.data[1] >> 5) & 0x01;      // bit 13: Heckdeckel_geoeffnet
+
+    // Klemme_58d__BSG_Kombi_: Instrument cluster dimming, bits 16-22 (7 bits in byte 2)
+    uint8_t raw_dimming = msg.data[2] & 0x7F; // Lower 7 bits
+    // Treat 0% (lights off) or values over 90% as 100%
+    data.dimming_level = (raw_dimming == 0 || raw_dimming > 90) ? 100 : raw_dimming;
 }
 
 void CANParser::parseOutsideTempMessage(twai_message_t &msg)
@@ -596,37 +591,6 @@ void CANParser::parseWasherFluidMessage(twai_message_t &msg)
     // KO1_WaschWasser: 2|1@1+ (1,0) [0|1]
     // Bit 2 (byte 0, bit 2)
     data.warning_washer_fluid = (msg.data[0] >> 2) & 0x01;
-}
-
-void CANParser::parseDisplayResetMessage(twai_message_t &msg)
-{
-    // mDisplay_1 (0x62F) signals from vw_pq.dbc:
-    // All signals are single bits in byte 0
-    data.display_reset = (msg.data[0] >> 1) & 0x01;        // bit 1: DY1_Reset
-    data.display_global_reset = (msg.data[0] >> 2) & 0x01; // bit 2: DY1_Global_Reset
-    data.mfa_reset = (msg.data[0] >> 6) & 0x01;            // bit 6: DY1_MFA_Reset
-
-    // Check for rising edge on any reset signal and trigger trip reset
-    if (data.display_reset && !last_display_reset)
-    {
-        Serial.println("Trip reset triggered by DY1_Reset (mDisplay_1)");
-        resetTrip();
-    }
-    else if (data.display_global_reset && !last_display_global_reset)
-    {
-        Serial.println("Trip reset triggered by DY1_Global_Reset (mDisplay_1)");
-        resetTrip();
-    }
-    else if (data.mfa_reset && !last_mfa_reset)
-    {
-        Serial.println("Trip reset triggered by DY1_MFA_Reset (mDisplay_1)");
-        resetTrip();
-    }
-
-    // Update previous states for edge detection
-    last_display_reset = data.display_reset;
-    last_display_global_reset = data.display_global_reset;
-    last_mfa_reset = data.mfa_reset;
 }
 
 void CANParser::enableLogging()

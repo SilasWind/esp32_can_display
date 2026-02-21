@@ -218,17 +218,27 @@ void DisplayManager::update(VehicleData &data)
     // Update display mode based on ignition and CAN bus state
     updateDisplayMode(data);
 
-    // Switch brightness based on headlight status
-    if (data.low_beam_on != lastLowBeamState)
+    // Calculate brightness with instrument cluster dimming factor
+    // Base brightness depends on headlight status
+    int baseBrightness = data.low_beam_on ? nightBrightness : dayBrightness;
+    float dimmingFactor = data.dimming_level / 100.0f;
+    int calculatedBrightness = (int)(baseBrightness * dimmingFactor);
+
+    // Apply brightness change (either from headlight toggle or dimming change)
+    if ((data.low_beam_on != lastLowBeamState || calculatedBrightness != brightness) &&
+        brightness != 0) // Don't change if screen is off
     {
+        bool modeChanged = (data.low_beam_on != lastLowBeamState);
         lastLowBeamState = data.low_beam_on;
-        int newBrightness = data.low_beam_on ? nightBrightness : dayBrightness;
-        if (newBrightness != brightness && brightness != 0) // Don't change if screen is off
+        brightness = calculatedBrightness;
+        ledcWrite(PWM_CHANNEL, brightness);
+
+        if (modeChanged)
         {
-            brightness = newBrightness;
-            ledcWrite(PWM_CHANNEL, brightness);
-            Serial.printf("Brightness switched to %s mode: %d%% (%d/255)\n",
+            Serial.printf("Brightness switched to %s mode: %d%% base, %d%% dimming = %d%% final (%d/255)\n",
                           data.low_beam_on ? "night" : "day",
+                          (baseBrightness * 100) / 255,
+                          data.dimming_level,
                           (brightness * 100) / 255, brightness);
         }
     }
