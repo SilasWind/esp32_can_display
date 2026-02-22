@@ -219,24 +219,25 @@ void DisplayManager::update(VehicleData &data)
     updateDisplayMode(data);
 
     // Calculate brightness with instrument cluster dimming factor
-    // Base brightness depends on headlight status
-    int baseBrightness = data.low_beam_on ? nightBrightness : dayBrightness;
+    // Night mode is active if low beam is on OR raw dimming value is not 0
+    bool isNightMode = data.low_beam_on || (data.raw_dimming_level != 0);
+    int baseBrightness = isNightMode ? nightBrightness : dayBrightness;
     float dimmingFactor = data.dimming_level / 100.0f;
     int calculatedBrightness = (int)(baseBrightness * dimmingFactor);
 
-    // Apply brightness change (either from headlight toggle or dimming change)
-    if ((data.low_beam_on != lastLowBeamState || calculatedBrightness != brightness) &&
+    // Apply brightness change (either from mode toggle or dimming change)
+    if ((isNightMode != lastLowBeamState || calculatedBrightness != brightness) &&
         brightness != 0) // Don't change if screen is off
     {
-        bool modeChanged = (data.low_beam_on != lastLowBeamState);
-        lastLowBeamState = data.low_beam_on;
+        bool modeChanged = (isNightMode != lastLowBeamState);
+        lastLowBeamState = isNightMode;
         brightness = calculatedBrightness;
         ledcWrite(PWM_CHANNEL, brightness);
 
         if (modeChanged)
         {
             Serial.printf("Brightness switched to %s mode: %d%% base, %d%% dimming = %d%% final (%d/255)\n",
-                          data.low_beam_on ? "night" : "day",
+                          isNightMode ? "night" : "day",
                           (baseBrightness * 100) / 255,
                           data.dimming_level,
                           (brightness * 100) / 255, brightness);

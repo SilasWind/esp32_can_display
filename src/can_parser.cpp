@@ -36,6 +36,7 @@ CANParser::CANParser()
     data.door_hood = false;
     data.door_trunk = false;
     data.dimming_level = 100;
+    data.raw_dimming_level = 0;
     data.cruise_set_speed = 0;
     data.cruise_control_status = 0;
     data.outside_temp = 0;
@@ -464,6 +465,7 @@ void CANParser::parseDoorStatusMessage(twai_message_t &msg)
 
     // Klemme_58d__BSG_Kombi_: Instrument cluster dimming, bits 16-22 (7 bits in byte 2)
     uint8_t raw_dimming = msg.data[2] & 0x7F; // Lower 7 bits
+    data.raw_dimming_level = raw_dimming;     // Store raw value for night mode detection
     // Treat 0% (lights off) or values over 90% as 100%
     data.dimming_level = (raw_dimming == 0 || raw_dimming > 90) ? 100 : raw_dimming;
 }
