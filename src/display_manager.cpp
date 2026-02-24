@@ -491,6 +491,13 @@ void DisplayManager::drawCenterData(VehicleData &data)
             if (modeChanged)
             {
                 tft.fillRect(10, 75, 300, 310, COLOR_BG); // Clear entire center area
+
+                // Draw title
+                tft.setFreeFont(&__Roboto_Regular14pt8b);
+                tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+                tft.setTextDatum(TC_DATUM);            // Top-center alignment
+                tft.drawString("Verbrauch", 160, 110); // Centered at x=160 (half of 320)
+                tft.setTextDatum(TL_DATUM);            // Reset to top-left
             }
 
             // Draw average consumption section (top half)
@@ -593,6 +600,13 @@ void DisplayManager::drawCenterData(VehicleData &data)
             if (modeChanged)
             {
                 tft.fillRect(10, 75, 300, 310, COLOR_BG); // Clear entire center area
+
+                // Draw title
+                tft.setFreeFont(&__Roboto_Regular14pt8b);
+                tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+                tft.setTextDatum(TC_DATUM);               // Top-center alignment
+                tft.drawString("Temperaturen", 160, 110); // Centered at x=160 (half of 320)
+                tft.setTextDatum(TL_DATUM);               // Reset to top-left
             }
 
             // Draw coolant temperature section (top half)
@@ -692,6 +706,13 @@ void DisplayManager::drawCenterData(VehicleData &data)
             if (modeChanged)
             {
                 tft.fillRect(10, 75, 300, 310, COLOR_BG); // Clear entire center area
+
+                // Draw title
+                tft.setFreeFont(&__Roboto_Regular14pt8b);
+                tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+                tft.setTextDatum(TC_DATUM);            // Top-center alignment
+                tft.drawString("Übersicht", 160, 110); // Centered at x=160 (half of 320)
+                tft.setTextDatum(TL_DATUM);            // Reset to top-left
 
                 // Setup FlickerFreePrint for average speed
                 tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
