@@ -501,7 +501,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
             }
 
             // Draw average consumption section (top half)
-            int avgY = 180;
+            int avgY = 200;
 
             // Always draw icon when mode changed
             if (modeChanged)
@@ -532,7 +532,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
             }
 
             // Draw instant consumption section (bottom half)
-            int instantY = 300;
+            int instantY = 320;
 
             // Always draw icon when mode changed
             if (modeChanged)
@@ -610,7 +610,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
             }
 
             // Draw coolant temperature section (top half)
-            int coolantY = 180;
+            int coolantY = 200;
 
             // Always draw icon when mode changed
             if (modeChanged)
@@ -641,7 +641,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
             }
 
             // Draw oil temperature section (bottom half)
-            int oilY = 300;
+            int oilY = 320;
 
             // Always draw icon when mode changed
             if (modeChanged)
@@ -724,7 +724,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
             }
 
             // Draw average speed section (top half)
-            int avgSpeedY = 180;
+            int avgSpeedY = 200;
 
             // Always draw icon when mode changed
             if (modeChanged)
@@ -746,7 +746,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
             }
 
             // Draw time driven section (bottom half)
-            int timeY = 300;
+            int timeY = 320;
 
             // Always draw icon when mode changed
             if (modeChanged)
@@ -1002,7 +1002,7 @@ void DisplayManager::drawCruiseControl(VehicleData &data)
         {
             // Cruise off: show odometer (no icon), aligned similar to the clock
             tft.setFreeFont(ROBOTO14FONT);
-            tft.setCursor(18, 467);
+            tft.setCursor(15, 467);
 
             char odoStr[20];
             if (data.odometer == 0)
@@ -1061,7 +1061,7 @@ void DisplayManager::drawLimitedDisplay(VehicleData &data)
     if (data.odometer != last_odometer)
     {
         tft.setFreeFont(ROBOTO14FONT);
-        tft.setCursor(18, 467);
+        tft.setCursor(15, 467);
         char odoStr[20];
         if (data.odometer == 0)
         {
