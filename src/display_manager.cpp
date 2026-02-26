@@ -1607,9 +1607,15 @@ void DisplayManager::drawMenu()
                 tft.fillRect(minsFieldX, underlineY - 2, fieldW, 4, bg);
 
                 uint16_t activeColor = COLOR_CAUTION;
-                uint16_t inactiveColor = fg;
-                tft.drawFastHLine(hoursFieldX, underlineY, fieldW, adjustingTimeField == 0 ? activeColor : inactiveColor);
-                tft.drawFastHLine(minsFieldX, underlineY, fieldW, adjustingTimeField == 1 ? activeColor : inactiveColor);
+                // Only draw underline for the active field
+                if (adjustingTimeField == 0)
+                {
+                    tft.drawFastHLine(hoursFieldX, underlineY, fieldW, activeColor);
+                }
+                else
+                {
+                    tft.drawFastHLine(minsFieldX, underlineY, fieldW, activeColor);
+                }
             }
         }
     };
@@ -1747,9 +1753,15 @@ void DisplayManager::drawMenu()
                 tft.fillRect(minsFieldX, underlineY - 2, fieldW, 4, bg);
 
                 uint16_t activeColor = COLOR_CAUTION;
-                uint16_t inactiveColor = fg;
-                tft.drawFastHLine(hoursFieldX, underlineY, fieldW, adjustingTimeField == 0 ? activeColor : inactiveColor);
-                tft.drawFastHLine(minsFieldX, underlineY, fieldW, adjustingTimeField == 1 ? activeColor : inactiveColor);
+                // Only draw underline for the active field
+                if (adjustingTimeField == 0)
+                {
+                    tft.drawFastHLine(hoursFieldX, underlineY, fieldW, activeColor);
+                }
+                else
+                {
+                    tft.drawFastHLine(minsFieldX, underlineY, fieldW, activeColor);
+                }
             }
 
             lastTempHours = tempHours;

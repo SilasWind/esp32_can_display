@@ -8,7 +8,7 @@
 
 // Network sync timeout (milliseconds)
 // If no CAN messages received for this duration, network is considered out of sync
-#define NETWORK_SYNC_TIMEOUT 5000
+#define NETWORK_SYNC_TIMEOUT 7000
 
 // Message IDs (hex)
 #define MOTOR_1_ID 0x280      // 640 decimal, Motor_1: Engine RPM
