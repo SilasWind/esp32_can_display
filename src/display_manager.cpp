@@ -994,8 +994,8 @@ void DisplayManager::drawCruiseControl(VehicleData &data)
             cruisePrint.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
 
             char cruiseStr[16];
-            // Add 8% to match displayed speed (which is higher than actual)
-            sprintf(cruiseStr, "%3.0f km/h", cruise_speed * 1.08); // Fixed width
+            // Add 7.5% to match displayed speed (which is higher than actual)
+            sprintf(cruiseStr, "%3.0f km/h", cruise_speed * 1.075); // Fixed width
             cruisePrint.print(cruiseStr);
         }
         else
