@@ -994,8 +994,13 @@ void DisplayManager::drawCruiseControl(VehicleData &data)
             cruisePrint.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
 
             char cruiseStr[16];
-            // Add 7.5% to match displayed speed (which is higher than actual)
-            sprintf(cruiseStr, "%3.0f km/h", cruise_speed * 1.075); // Fixed width
+            // Calculate multiplier from displayed_speed / actual_speed ratio
+            float multiplier = 1.075; // Default fallback
+            if (data.speed > 5.0f)    // Only calculate if actual speed is meaningful
+            {
+                multiplier = data.displayed_speed / data.speed;
+            }
+            sprintf(cruiseStr, "%3.0f km/h", cruise_speed * multiplier); // Fixed width
             cruisePrint.print(cruiseStr);
         }
         else
