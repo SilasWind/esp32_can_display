@@ -3,6 +3,7 @@
 #include "fonts/Icons24.h"
 #include "fonts/Icons18.h"
 #include "fonts/Roboto14.h"
+#include "fonts/Roboto16.h"
 #include "fonts/FreeSans24.h"
 #include <Preferences.h>
 #include <PNGdec.h>
@@ -26,6 +27,7 @@ int16_t png_ypos = 0;
 #define ICONS24FONT &Icons24pt7b
 #define ICONS18FONT &Icons18pt7b
 #define ROBOTO14FONT &__Roboto_Regular14pt8b
+#define ROBOTO16FONT &Roboto_Regular16pt8b
 #define FREESANS24FONT &NewFreeSans24pt7b
 #define MAX_IMAGE_WIDTH 120
 
@@ -923,7 +925,7 @@ void DisplayManager::drawOutsideTemp(VehicleData &data)
         }
 
         // Draw temperature text
-        tft.setFreeFont(ROBOTO14FONT);
+        tft.setFreeFont(ROBOTO16FONT);
         tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
         tft.setTextDatum(TC_DATUM); // Top-center alignment
 
@@ -989,7 +991,7 @@ void DisplayManager::drawCruiseControl(VehicleData &data)
             tft.setCursor(iconX, iconY + 25); // Adjust Y for baseline
             tft.printf("\u0020");             // Cruise control icon
 
-            tft.setFreeFont(ROBOTO14FONT);
+            tft.setFreeFont(ROBOTO16FONT);
             tft.setCursor(iconX + 35, 467);
             cruisePrint.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
 
@@ -1006,7 +1008,7 @@ void DisplayManager::drawCruiseControl(VehicleData &data)
         else
         {
             // Cruise off: show odometer (no icon), aligned similar to the clock
-            tft.setFreeFont(ROBOTO14FONT);
+            tft.setFreeFont(ROBOTO16FONT);
             tft.setCursor(15, 467);
 
             char odoStr[20];
@@ -1035,7 +1037,7 @@ void DisplayManager::drawTripOdometer(VehicleData &data)
     // Bottom right: Trip odometer
     if (abs(data.trip_distance - last_trip_distance) > 0.05)
     {
-        tft.setFreeFont(ROBOTO14FONT);
+        tft.setFreeFont(ROBOTO16FONT);
         tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
 
         // Right-align by formatting with fixed width and positioning cursor to end at x=310
@@ -1065,7 +1067,7 @@ void DisplayManager::drawLimitedDisplay(VehicleData &data)
 
     if (data.odometer != last_odometer)
     {
-        tft.setFreeFont(ROBOTO14FONT);
+        tft.setFreeFont(ROBOTO16FONT);
         tft.setCursor(15, 467);
         char odoStr[20];
         if (data.odometer == 0)
