@@ -908,7 +908,7 @@ void DisplayManager::drawOutsideTemp(VehicleData &data)
     if (outside_temp != last_outside_temp)
     {
         // Clear entire area including icon space
-        tft.fillRect(90, 390, 140, 35, COLOR_BG);
+        tft.fillRect(90, 390, 170, 35, COLOR_BG);
 
         // Check if we need to show snowflake icon (temp <= 4°C)
         bool showSnowflake = (outside_temp <= 4.0);
@@ -941,7 +941,7 @@ void DisplayManager::drawOutsideTemp(VehicleData &data)
         }
         // Adjust position based on whether snowflake is shown
         int textX = showSnowflake ? 175 : 160;
-        tft.drawString(tempStr, textX, 395);
+        tft.drawString(tempStr, textX, 397);
         tft.setTextDatum(TL_DATUM); // Reset to top-left
 
         last_outside_temp = outside_temp;
@@ -1009,7 +1009,7 @@ void DisplayManager::drawCruiseControl(VehicleData &data)
         {
             // Cruise off: show odometer (no icon), aligned similar to the clock
             tft.setFreeFont(ROBOTO16FONT);
-            tft.setCursor(15, 467);
+            tft.setCursor(10, 467);
 
             char odoStr[20];
             if (data.odometer == 0)
@@ -1040,14 +1040,31 @@ void DisplayManager::drawTripOdometer(VehicleData &data)
         tft.setFreeFont(ROBOTO16FONT);
         tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
 
-        // Right-align by formatting with fixed width and positioning cursor to end at x=310
-        // For FreeSans12pt7b, "9999.9 km" is approximately 100 pixels wide
-        // Position cursor at 310 - 100 = 210 to right-align near screen edge (320 pixels wide)
-        tft.setCursor(205, 467);
+        char tripStr[20];
+        sprintf(tripStr, "%.1f km", data.trip_distance);
+
+        // Calculate cursor position based on trip distance length
+        // Base position for 4-digit values (1000.0-9999.9 km)
+        int cursorX = 220;
+
+        // Adjust position based on magnitude (shift right for smaller numbers)
+        if (data.trip_distance < 10.0)
+        {
+            cursorX += 54; // 1 digit: "9.9 km"
+        }
+        else if (data.trip_distance < 100.0)
+        {
+            cursorX += 36; // 2 digits: "99.9 km"
+        }
+        else if (data.trip_distance < 1000.0)
+        {
+            cursorX += 18; // 3 digits: "999.9 km"
+        }
+        // else: 4+ digits stay at base position 220
+
+        tft.setCursor(cursorX, 467);
 
         tripPrint.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-        char tripStr[20];
-        sprintf(tripStr, "%6.1f km", data.trip_distance); // Fixed width: "9999.9 km"
         tripPrint.print(tripStr);
 
         last_trip_distance = data.trip_distance;
@@ -1068,7 +1085,7 @@ void DisplayManager::drawLimitedDisplay(VehicleData &data)
     if (data.odometer != last_odometer)
     {
         tft.setFreeFont(ROBOTO16FONT);
-        tft.setCursor(15, 467);
+        tft.setCursor(10, 467);
         char odoStr[20];
         if (data.odometer == 0)
         {
