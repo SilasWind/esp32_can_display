@@ -1074,11 +1074,11 @@ void DisplayManager::drawTripOdometer(VehicleData &data)
         tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
 
         char tripStr[20];
-        sprintf(tripStr, "%.1f km", data.trip2.distance);
+        sprintf(tripStr, "%.1f", data.trip2.distance);
 
         // Calculate cursor position based on trip distance length
         // Base position for 4-digit values (1000.0-9999.9 km)
-        int cursorX = 215;
+        int cursorX = 210;
 
         // Adjust position based on magnitude (shift right for smaller numbers)
         if (data.trip2.distance < 10.0)
@@ -1093,7 +1093,7 @@ void DisplayManager::drawTripOdometer(VehicleData &data)
         {
             cursorX += 18; // 3 digits: "999.9 km"
         }
-        // else: 4+ digits stay at base position 215
+        // else: 4+ digits stay at base position 210
 
         // Only clear when cursor position changes (digit boundary crossed)
         // This allows FlickerFreePrint to work normally within the same digit range
