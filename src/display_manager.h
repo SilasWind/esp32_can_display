@@ -78,6 +78,10 @@ private:
     int lastBrightnessMenu;
     bool menuNeedsRedraw;
 
+    // Trip selection
+    uint8_t selectedTripForDisplay; // 1 or 2 (which trip to show in center display)
+    uint8_t last_selected_trip;     // Track trip selection changes
+
     // Backlight control
     int brightness;        // Current brightness 0-255
     int dayBrightness;     // Day brightness 0-255 (when headlights off)
@@ -157,6 +161,10 @@ public:
     void cycleCenterDataUp();   // MENU UP button
     void cycleCenterDataDown(); // MENU DOWN button
     CenterPage getCenterDataMode() { return getCenterPage(); }
+
+    // Trip selection
+    void cycleTripDisplay(); // Toggle between Trip 1 and Trip 2
+    uint8_t getSelectedTrip() const { return selectedTripForDisplay; }
 
     // Backlight control
     void setDayBrightness(int level);   // 0-100 (percentage)

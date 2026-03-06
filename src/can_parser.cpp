@@ -54,8 +54,10 @@ CANParser::CANParser()
     prefs.end();
 
     Serial.printf("Loaded odometer from NVS: %u km\n", data.odometer);
-    data.average_speed = 0;
-    data.time_driven = 0;
+
+    // Initialize trip data
+    data.trip1 = {0};
+    data.trip2 = {0};
     data.rpm = 0;
     data.steering_button = 0;
     data.ignition_on = false;
@@ -83,6 +85,13 @@ CANParser::CANParser()
     last_consumption_calc_time = 0;
     last_trip_update = 0;
     time_driven_fractional = 0.0;
+
+    // Initialize dual trip tracking
+    trip1_last_update = 0;
+    trip2_last_update = 0;
+    trip1_time_fractional = 0.0;
+    trip2_time_fractional = 0.0;
+    data.last_can_activity_time = 0;
 
     // Power optimization: default to normal message processing rate
     maxMessagesPerUpdate = 32; // Process up to 32 messages per update cycle
@@ -275,40 +284,73 @@ void CANParser::update()
     // Still process CAN messages above to track engine state changes
     if (data.ignition_on && data.rpm > 0)
     {
-        // Update trip distance
+        // Update CAN activity timestamp
+        data.last_can_activity_time = millis();
+
         now = millis();
 
-        // Initialize on first call
-        if (last_trip_update == 0)
+        // Initialize trip update timers on first call
+        if (trip1_last_update == 0)
         {
-            last_trip_update = now;
+            trip1_last_update = now;
+        }
+        if (trip2_last_update == 0)
+        {
+            trip2_last_update = now;
         }
 
-        float elapsed_sec = (now - last_trip_update) / 1000.0;
+        // ==== Update Trip 1 ====
+        float elapsed_sec_trip1 = (now - trip1_last_update) / 1000.0;
 
         // Update time driven (total elapsed time, including stopped time)
-        time_driven_fractional += elapsed_sec;
-        data.time_driven = (uint32_t)time_driven_fractional;
+        trip1_time_fractional += elapsed_sec_trip1;
+        data.trip1.time_driven = (uint32_t)trip1_time_fractional;
 
         // Update trip distance (only when moving)
         if (data.speed > 0)
         {
-            float distance_km = (data.speed / 3600.0) * elapsed_sec;
-            data.trip_distance += distance_km;
+            float distance_km = (data.speed / 3600.0) * elapsed_sec_trip1;
+            data.trip1.distance += distance_km;
         }
-        last_trip_update = now;
+        trip1_last_update = now;
 
-        // Calculate average consumption
-        if (data.trip_distance >= 0.01)
+        // Calculate average consumption for Trip 1
+        if (data.trip1.distance >= 0.01)
         {
-            float fuel_liters = data.total_fuel_ul / 1000000.0;
-            data.average_consumption = (fuel_liters / data.trip_distance) * 100.0;
+            data.trip1.average_consumption = (data.trip1.fuel_used / data.trip1.distance) * 100.0;
         }
 
-        // Calculate average speed (trip distance / time driven)
-        if (data.time_driven > 0)
+        // Calculate average speed for Trip 1 (trip distance / time driven)
+        if (data.trip1.time_driven > 0)
         {
-            data.average_speed = (data.trip_distance / data.time_driven) * 3600.0; // km/h
+            data.trip1.average_speed = (data.trip1.distance / data.trip1.time_driven) * 3600.0; // km/h
+        }
+
+        // ==== Update Trip 2 ====
+        float elapsed_sec_trip2 = (now - trip2_last_update) / 1000.0;
+
+        // Update time driven (total elapsed time, including stopped time)
+        trip2_time_fractional += elapsed_sec_trip2;
+        data.trip2.time_driven = (uint32_t)trip2_time_fractional;
+
+        // Update trip distance (only when moving)
+        if (data.speed > 0)
+        {
+            float distance_km = (data.speed / 3600.0) * elapsed_sec_trip2;
+            data.trip2.distance += distance_km;
+        }
+        trip2_last_update = now;
+
+        // Calculate average consumption for Trip 2
+        if (data.trip2.distance >= 0.01)
+        {
+            data.trip2.average_consumption = (data.trip2.fuel_used / data.trip2.distance) * 100.0;
+        }
+
+        // Calculate average speed for Trip 2 (trip distance / time driven)
+        if (data.trip2.time_driven > 0)
+        {
+            data.trip2.average_speed = (data.trip2.distance / data.trip2.time_driven) * 3600.0; // km/h
         }
 
         // Update calculated fields
@@ -316,8 +358,31 @@ void CANParser::update()
     }
     else
     {
-        // Engine not running: reset trip update timer to prevent time jump when engine starts
-        last_trip_update = millis();
+        // Engine not running: reset trip update timers to prevent time jump when engine starts
+        trip1_last_update = millis();
+        trip2_last_update = millis();
+
+        // Check for Trip 1 auto-reset (30 minutes of CAN inactivity)
+        if (data.last_can_activity_time > 0)
+        {
+            unsigned long timeSinceActivity = millis() - data.last_can_activity_time;
+            if (timeSinceActivity >= 1800000) // 30 minutes = 1,800,000 ms
+            {
+                // Reset Trip 1
+                data.trip1.distance = 0;
+                data.trip1.fuel_used = 0;
+                data.trip1.average_consumption = 0;
+                data.trip1.average_speed = 0;
+                data.trip1.time_driven = 0;
+                trip1_time_fractional = 0.0;
+                trip1_last_update = millis();
+
+                // Reset activity timer to prevent repeated resets
+                data.last_can_activity_time = millis();
+
+                Serial.println("Trip 1 auto-reset (30 min timeout)");
+            }
+        }
     }
 }
 
@@ -361,6 +426,11 @@ void CANParser::parseFuelMessage(twai_message_t &msg)
 
         // Add to total (µl)
         data.total_fuel_ul += fuel_diff_ul;
+
+        // Add to both trip accumulators (convert µl to liters)
+        float fuel_liters = fuel_diff_ul / 1000000.0;
+        data.trip1.fuel_used += fuel_liters;
+        data.trip2.fuel_used += fuel_liters;
 
         // Calculate instantaneous consumption (l/100km or negative L/h for idle)
         // Throttle to 2 times per second (every 500ms) for smoother display
@@ -439,17 +509,36 @@ void CANParser::parseSteeringButtonMessage(twai_message_t &msg)
     data.steering_button = msg.data[0];
 }
 
-void CANParser::resetTrip()
+void CANParser::resetTrip(int tripNum)
 {
-    data.trip_distance = 0;
-    data.trip_fuel_used = 0;
-    data.average_consumption = 0;
-    data.total_fuel_ul = 0;
-    data.average_speed = 0;
-    data.time_driven = 0;
-    time_driven_fractional = 0.0;
-    last_trip_update = millis();
-    Serial.println("Trip reset");
+    if (tripNum == 1)
+    {
+        // Reset Trip 1
+        data.trip1.distance = 0;
+        data.trip1.fuel_used = 0;
+        data.trip1.average_consumption = 0;
+        data.trip1.average_speed = 0;
+        data.trip1.time_driven = 0;
+        trip1_time_fractional = 0.0;
+        trip1_last_update = millis();
+        Serial.println("Trip 1 reset");
+    }
+    else if (tripNum == 2)
+    {
+        // Reset Trip 2
+        data.trip2.distance = 0;
+        data.trip2.fuel_used = 0;
+        data.trip2.average_consumption = 0;
+        data.trip2.average_speed = 0;
+        data.trip2.time_driven = 0;
+        trip2_time_fractional = 0.0;
+        trip2_last_update = millis();
+        Serial.println("Trip 2 reset");
+    }
+    else
+    {
+        Serial.printf("Invalid trip number: %d (must be 1 or 2)\n", tripNum);
+    }
 }
 
 void CANParser::parseDoorStatusMessage(twai_message_t &msg)
@@ -535,13 +624,14 @@ void CANParser::parseOdometerMessage(twai_message_t &msg)
 void CANParser::updateDistanceToEmpty()
 {
     // Update long-term average consumption with exponential moving average
+    // Use Trip 2's average consumption (manual reset trip) for DTE calculation
     // Only use average_consumption when it's valid (> 0 and reasonable)
-    if (data.average_consumption > 0.1 && data.average_consumption < 30.0)
+    if (data.trip2.average_consumption > 0.1 && data.trip2.average_consumption < 30.0)
     {
         // Gradually shift from assumed 6.7 l/100km to actual consumption
         // Use slower smoothing for more stable DTE reading
         const float alpha = 0.01; // Very slow update (1% new, 99% old)
-        data.long_term_avg_consumption = (alpha * data.average_consumption) +
+        data.long_term_avg_consumption = (alpha * data.trip2.average_consumption) +
                                          ((1.0 - alpha) * data.long_term_avg_consumption);
 
         if (data.consumption_samples < 1000)

@@ -4,6 +4,16 @@
 #include <Arduino.h>
 #include "driver/twai.h"
 
+// Structure to hold trip data
+struct TripData
+{
+    float distance;            // Trip distance (km)
+    float fuel_used;           // Trip fuel used (liters)
+    uint32_t time_driven;      // Time driven (seconds)
+    float average_consumption; // Average fuel consumption (l/100km)
+    float average_speed;       // Average speed (km/h)
+};
+
 // Structure to hold all vehicle data
 // Signal names and descriptions from vw_pq.dbc
 struct VehicleData
@@ -11,11 +21,8 @@ struct VehicleData
     float speed;                   // Geschwindigkeit__Kombi_1_ (km/h)
     float displayed_speed;         // Angezeigte_Geschwindigkeit (km/h)
     float instant_consumption;     // MO5_Verbrauch (l/100km, negative = L/h for idle)
-    float average_consumption;     // Average fuel consumption (l/100km)
     float coolant_temp;            // MO2_Kuehlm_T (°C)
-    float trip_fuel_used;          // Trip fuel used (liters)
-    float trip_distance;           // Trip distance (km)
-    uint32_t total_fuel_ul;        // Total fuel in µl
+    uint32_t total_fuel_ul;        // Total fuel in µl (accumulator for trip calculations)
     bool data_valid;               // true if receiving data
     bool door_driver;              // Fahrertuer_geoeffnet (driver door open)
     bool door_passenger;           // Beifahrertuer_geoeffnet (passenger door open)
@@ -30,8 +37,10 @@ struct VehicleData
     float outside_temp;            // Aussentemperatur_gefiltert (°C)
     float fuel_level;              // Tankinhalt (liters)
     uint32_t odometer;             // Kilometerstand (km)
-    float average_speed;           // Average speed (km/h)
-    uint32_t time_driven;          // Time driven (seconds)
+
+    // Trip data - two independent trips
+    TripData trip1; // Auto-resets after 30 min CAN timeout
+    TripData trip2; // Manual reset only
 
     // Warning indicators from Kombi_1 (0x320)
     bool warning_low_fuel;     // Tankwarnung (bit 23)
@@ -63,7 +72,8 @@ struct VehicleData
     bool warning_washer_fluid; // KO1_WaschWasser (washer fluid warning)
 
     // CAN bus activity tracking
-    unsigned long last_can_message_time; // Timestamp of last received message
+    unsigned long last_can_message_time;  // Timestamp of last received message
+    unsigned long last_can_activity_time; // Timestamp of last CAN activity (for Trip 1 auto-reset)
 };
 
 class CANParser
@@ -81,6 +91,12 @@ private:
     // Trip tracking
     unsigned long last_trip_update;
     float time_driven_fractional; // Accumulator for fractional seconds
+
+    // Dual trip tracking
+    unsigned long trip1_last_update;
+    unsigned long trip2_last_update;
+    float trip1_time_fractional;
+    float trip2_time_fractional;
 
     // Odometer persistence
     uint32_t last_saved_odometer;
@@ -122,7 +138,7 @@ public:
     void begin();
     void update();
     VehicleData getData() { return data; }
-    void resetTrip();
+    void resetTrip(int tripNum); // Reset trip 1 or 2
     void enableLogging();
     void disableLogging();
     bool isLogging() { return loggingEnabled; }

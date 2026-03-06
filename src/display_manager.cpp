@@ -136,6 +136,10 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
     lastTempMinutes = -1;
     lastBrightnessMenu = -1;
     menuNeedsRedraw = true;
+
+    // Trip selection - default to Trip 1
+    selectedTripForDisplay = 1;
+    last_selected_trip = 1;
 }
 
 void DisplayManager::begin()
@@ -481,33 +485,46 @@ void DisplayManager::drawCenterData(VehicleData &data)
     // Special handling for Consumption
     if (mode == CenterPage::Consumption)
     {
+        // Get current trip data based on selection
+        const TripData &currentTrip = (selectedTripForDisplay == 1) ? data.trip1 : data.trip2;
+
         bool modeChanged = ((int)mode != last_center_mode);
+        bool tripChanged = (selectedTripForDisplay != last_selected_trip);
         bool instantChanged = abs(data.instant_consumption - last_instant_consumption) > 0.1;
-        bool avgChanged = abs(data.average_consumption - last_average_consumption) > 0.1;
+        bool avgChanged = abs(currentTrip.average_consumption - last_average_consumption) > 0.1;
 
         // Determine which unit to display
         bool isIdleMode = (data.instant_consumption < 0);
         const char *unitText = isIdleMode ? "l/h" : "l/100km";
 
-        if (modeChanged || instantChanged || avgChanged)
+        if (modeChanged || tripChanged || instantChanged || avgChanged)
         {
-            if (modeChanged)
+            if (modeChanged || tripChanged)
             {
                 tft.fillRect(10, 75, 300, 310, COLOR_BG); // Clear entire center area
 
-                // Draw title
+                // Draw title with trip indicator
                 tft.setFreeFont(&__Roboto_Regular14pt8b);
                 tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
                 tft.setTextDatum(TC_DATUM);            // Top-center alignment
                 tft.drawString("Verbrauch", 160, 110); // Centered at x=160 (half of 320)
-                tft.setTextDatum(TL_DATUM);            // Reset to top-left
+
+                // Draw small trip number indicator (top-left)
+                tft.setFreeFont(&__Roboto_Regular14pt8b);
+                tft.setTextColor(COLOR_TEXT_MUTED, COLOR_BG);
+                tft.setTextDatum(TL_DATUM);
+                char tripIndicator[2];
+                sprintf(tripIndicator, "%d", selectedTripForDisplay);
+                tft.drawString(tripIndicator, 40, 110);
+
+                tft.setTextDatum(TL_DATUM); // Reset to top-left
             }
 
             // Draw average consumption section (top half)
             int avgY = 200;
 
             // Always draw icon when mode changed
-            if (modeChanged)
+            if (modeChanged || tripChanged)
             {
                 tft.setFreeFont(ICONS24FONT);
                 tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
@@ -516,18 +533,18 @@ void DisplayManager::drawCenterData(VehicleData &data)
             }
 
             // Draw average consumption value
-            if (modeChanged || avgChanged)
+            if (modeChanged || tripChanged || avgChanged)
             {
                 char avgStr[20];
                 tft.setFreeFont(FREESANS24FONT);
 
-                if (data.average_consumption < 0.1)
+                if (currentTrip.average_consumption < 0.1)
                 {
                     sprintf(avgStr, "--");
                 }
                 else
                 {
-                    sprintf(avgStr, "%.1f", data.average_consumption);
+                    sprintf(avgStr, "%.1f", currentTrip.average_consumption);
                 }
 
                 tft.setCursor(130, avgY);
@@ -538,7 +555,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
             int instantY = 320;
 
             // Always draw icon when mode changed
-            if (modeChanged)
+            if (modeChanged || tripChanged)
             {
                 tft.setFreeFont(ICONS24FONT);
                 tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
@@ -547,7 +564,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
             }
 
             // Draw instant consumption value
-            if (modeChanged || instantChanged)
+            if (modeChanged || tripChanged || instantChanged)
             {
                 char instantStr[20];
                 tft.setFreeFont(FREESANS24FONT);
@@ -570,7 +587,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
             }
 
             // Draw unit label at the bottom in small font
-            if (modeChanged || instantChanged)
+            if (modeChanged || tripChanged || instantChanged)
             {
                 tft.setFreeFont(ROBOTO14FONT);
                 tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
@@ -581,7 +598,8 @@ void DisplayManager::drawCenterData(VehicleData &data)
 
             // Update last values after drawing
             last_instant_consumption = data.instant_consumption;
-            last_average_consumption = data.average_consumption;
+            last_average_consumption = currentTrip.average_consumption;
+            last_selected_trip = selectedTripForDisplay;
             last_center_mode = (int)mode;
 
             // Reset text datum to default
@@ -689,33 +707,46 @@ void DisplayManager::drawCenterData(VehicleData &data)
     // Special handling for AvgSpeedAndTime
     if (mode == CenterPage::AvgSpeedAndTime)
     {
+        // Get current trip data based on selection
+        const TripData &currentTrip = (selectedTripForDisplay == 1) ? data.trip1 : data.trip2;
+
         bool modeChanged = ((int)mode != last_center_mode);
-        bool timeChanged = (data.time_driven != last_time_driven);
+        bool tripChanged = (selectedTripForDisplay != last_selected_trip);
+        bool timeChanged = (currentTrip.time_driven != last_time_driven);
 
         // For average speed, only update every 10 seconds
-        bool avgSpeedChanged = abs(data.average_speed - last_average_speed) > 0.5;
+        bool avgSpeedChanged = abs(currentTrip.average_speed - last_average_speed) > 0.5;
         unsigned long currentTime = millis();
-        if (!modeChanged && (currentTime - last_avg_speed_update < 10000))
+        if (!modeChanged && !tripChanged && (currentTime - last_avg_speed_update < 10000))
         {
             avgSpeedChanged = false; // Suppress updates unless 10 seconds have passed
         }
-        else if (avgSpeedChanged || modeChanged)
+        else if (avgSpeedChanged || modeChanged || tripChanged)
         {
             last_avg_speed_update = currentTime; // Reset timer when updating
         }
 
-        if (modeChanged || avgSpeedChanged || timeChanged)
+        if (modeChanged || tripChanged || avgSpeedChanged || timeChanged)
         {
-            if (modeChanged)
+            if (modeChanged || tripChanged)
             {
                 tft.fillRect(10, 75, 300, 310, COLOR_BG); // Clear entire center area
 
-                // Draw title
+                // Draw title with trip indicator
                 tft.setFreeFont(&__Roboto_Regular14pt8b);
                 tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
                 tft.setTextDatum(TC_DATUM);            // Top-center alignment
                 tft.drawString("Übersicht", 160, 110); // Centered at x=160 (half of 320)
-                tft.setTextDatum(TL_DATUM);            // Reset to top-left
+
+                // Draw small trip number indicator (top-left)
+                tft.setFreeFont(&__Roboto_Regular14pt8b);
+                tft.setTextColor(COLOR_TEXT_MUTED, COLOR_BG);
+                tft.setTextDatum(TL_DATUM);
+                char tripIndicator[2];
+                sprintf(tripIndicator, "%d", selectedTripForDisplay);
+                tft.drawString(tripIndicator, 40, 110);
+
+                tft.setTextDatum(TL_DATUM); // Reset to top-left
 
                 // Setup FlickerFreePrint for average speed
                 tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
@@ -730,7 +761,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
             int avgSpeedY = 200;
 
             // Always draw icon when mode changed
-            if (modeChanged)
+            if (modeChanged || tripChanged)
             {
                 tft.setFreeFont(ICONS24FONT);
                 tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
@@ -739,11 +770,11 @@ void DisplayManager::drawCenterData(VehicleData &data)
             }
 
             // Draw average speed value (always update if mode changed or value changed)
-            if (modeChanged || avgSpeedChanged)
+            if (modeChanged || tripChanged || avgSpeedChanged)
             {
                 char avgSpeedStr[20];
                 tft.setFreeFont(FREESANS24FONT);
-                sprintf(avgSpeedStr, "%.0f km/h", data.average_speed);
+                sprintf(avgSpeedStr, "%.0f km/h", currentTrip.average_speed);
                 tft.setCursor(130, avgSpeedY);
                 avgSpeedPrint.print(avgSpeedStr);
             }
@@ -752,7 +783,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
             int timeY = 320;
 
             // Always draw icon when mode changed
-            if (modeChanged)
+            if (modeChanged || tripChanged)
             {
                 tft.setFreeFont(ICONS24FONT);
                 tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
@@ -761,11 +792,11 @@ void DisplayManager::drawCenterData(VehicleData &data)
             }
 
             // Draw time value (always update if mode changed or value changed)
-            if (modeChanged || timeChanged)
+            if (modeChanged || tripChanged || timeChanged)
             {
                 // Convert seconds to hours and minutes
-                uint32_t hours = data.time_driven / 3600;
-                uint32_t minutes = (data.time_driven % 3600) / 60;
+                uint32_t hours = currentTrip.time_driven / 3600;
+                uint32_t minutes = (currentTrip.time_driven % 3600) / 60;
 
                 char timeStr[20];
                 tft.setFreeFont(FREESANS24FONT);
@@ -775,8 +806,9 @@ void DisplayManager::drawCenterData(VehicleData &data)
             }
 
             // Update last values after drawing
-            last_average_speed = data.average_speed;
-            last_time_driven = data.time_driven;
+            last_average_speed = currentTrip.average_speed;
+            last_time_driven = currentTrip.time_driven;
+            last_selected_trip = selectedTripForDisplay;
             last_center_mode = (int)mode;
 
             // Reset text datum to default
@@ -1035,29 +1067,29 @@ void DisplayManager::drawCruiseControl(VehicleData &data)
 
 void DisplayManager::drawTripOdometer(VehicleData &data)
 {
-    // Bottom right: Trip odometer
-    if (abs(data.trip_distance - last_trip_distance) > 0.05)
+    // Bottom right: Trip odometer (always shows Trip 2)
+    if (abs(data.trip2.distance - last_trip_distance) > 0.05)
     {
         tft.setFreeFont(ROBOTO16FONT);
         tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
 
         char tripStr[20];
-        sprintf(tripStr, "%.1f km", data.trip_distance);
+        sprintf(tripStr, "%.1f km", data.trip2.distance);
 
         // Calculate cursor position based on trip distance length
         // Base position for 4-digit values (1000.0-9999.9 km)
         int cursorX = 215;
 
         // Adjust position based on magnitude (shift right for smaller numbers)
-        if (data.trip_distance < 10.0)
+        if (data.trip2.distance < 10.0)
         {
             cursorX += 54; // 1 digit: "9.9 km"
         }
-        else if (data.trip_distance < 100.0)
+        else if (data.trip2.distance < 100.0)
         {
             cursorX += 36; // 2 digits: "99.9 km"
         }
-        else if (data.trip_distance < 1000.0)
+        else if (data.trip2.distance < 1000.0)
         {
             cursorX += 18; // 3 digits: "999.9 km"
         }
@@ -1075,7 +1107,7 @@ void DisplayManager::drawTripOdometer(VehicleData &data)
         tripPrint.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
         tripPrint.print(tripStr);
 
-        last_trip_distance = data.trip_distance;
+        last_trip_distance = data.trip2.distance;
     }
 }
 
@@ -1233,6 +1265,15 @@ void DisplayManager::cycleCenterDataDown()
     last_center_mode = -1; // Force mode change detection
 
     Serial.printf("Center page index: %u\n", centerPageIndex);
+}
+
+void DisplayManager::cycleTripDisplay()
+{
+    // Toggle between Trip 1 and Trip 2
+    selectedTripForDisplay = (selectedTripForDisplay == 1) ? 2 : 1;
+    last_center_mode = -1; // Force redraw of center display
+
+    Serial.printf("Cycle trip display → Trip %d\n", selectedTripForDisplay);
 }
 
 DisplayManager::DisplayMode DisplayManager::determineDisplayMode(VehicleData &data)

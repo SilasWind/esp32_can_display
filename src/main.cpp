@@ -42,6 +42,7 @@ const unsigned long BUTTON_DEBOUNCE_MS = 50;
 // Long press detection for OK button (trip reset)
 unsigned long okButtonPressTime = 0;
 bool okLongPressHandled = false;
+bool okShortPressHandled = false;
 const unsigned long OK_LONG_PRESS_MS = 2000; // 2 seconds
 
 void setup()
@@ -151,9 +152,22 @@ void loop()
     // Reset lastSteeringButton when button is released
     if (data.steering_button == SW_BTN_NO_BUTTON)
     {
+        // Handle OK button short press (trip cycling) when released
+        if (lastSteeringButton == SW_BTN_OK &&
+            okButtonPressTime > 0 &&
+            !okLongPressHandled &&
+            !okShortPressHandled &&
+            (currentTime - okButtonPressTime) < OK_LONG_PRESS_MS &&
+            !display.isMenuActive())
+        {
+            display.cycleTripDisplay();
+            Serial.println("Steering: OK short press → Cycle trip");
+        }
+
         lastSteeringButton = SW_BTN_NO_BUTTON;
         okButtonPressTime = 0;
         okLongPressHandled = false;
+        okShortPressHandled = false;
     }
 
     // Track OK button press time for long press detection
@@ -168,9 +182,10 @@ void loop()
         !okLongPressHandled &&
         (currentTime - okButtonPressTime) >= OK_LONG_PRESS_MS)
     {
-        canParser.resetTrip();
+        canParser.resetTrip(display.getSelectedTrip());
         okLongPressHandled = true;
-        Serial.println("Steering: OK long press (2s) → Trip reset!");
+        okShortPressHandled = true; // Prevent short press from triggering on release
+        Serial.printf("Steering: OK long press (2s) → Trip %d reset!\n", display.getSelectedTrip());
     }
 
 #ifdef DEBUG_MODE
