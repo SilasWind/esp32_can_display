@@ -91,6 +91,7 @@ private:
     float last_center_value;
     int last_center_mode; // Track mode changes separately
     float last_trip_distance;
+    int last_trip_cursor_x; // Track cursor position for trip odometer
     float last_cruise_speed;
     uint32_t last_odometer;
     bool last_cruise_slot_showing_odometer;

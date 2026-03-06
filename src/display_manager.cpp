@@ -78,6 +78,7 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
     last_center_value = -999;
     last_center_mode = -1; // Force initial draw
     last_trip_distance = -999;
+    last_trip_cursor_x = -1; // Force initial draw
     last_cruise_speed = -999;
     last_odometer = 0xFFFFFFFFUL;
     last_cruise_slot_showing_odometer = false;
@@ -1045,7 +1046,7 @@ void DisplayManager::drawTripOdometer(VehicleData &data)
 
         // Calculate cursor position based on trip distance length
         // Base position for 4-digit values (1000.0-9999.9 km)
-        int cursorX = 220;
+        int cursorX = 215;
 
         // Adjust position based on magnitude (shift right for smaller numbers)
         if (data.trip_distance < 10.0)
@@ -1060,10 +1061,17 @@ void DisplayManager::drawTripOdometer(VehicleData &data)
         {
             cursorX += 18; // 3 digits: "999.9 km"
         }
-        // else: 4+ digits stay at base position 220
+        // else: 4+ digits stay at base position 215
+
+        // Only clear when cursor position changes (digit boundary crossed)
+        // This allows FlickerFreePrint to work normally within the same digit range
+        if (cursorX != last_trip_cursor_x)
+        {
+            tft.fillRect(215, 442, 95, 40, COLOR_BG);
+            last_trip_cursor_x = cursorX;
+        }
 
         tft.setCursor(cursorX, 467);
-
         tripPrint.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
         tripPrint.print(tripStr);
 
@@ -1277,6 +1285,7 @@ void DisplayManager::updateDisplayMode(VehicleData &data)
             last_center_value = -999;
             last_center_mode = -1;
             last_trip_distance = -999;
+            last_trip_cursor_x = -1;
             last_cruise_speed = -999;
             last_odometer = 0xFFFFFFFFUL;
             last_cruise_slot_showing_odometer = false;
@@ -1349,6 +1358,7 @@ void DisplayManager::toggleMenu()
         last_center_value = -999;
         last_center_mode = -1;
         last_trip_distance = -999;
+        last_trip_cursor_x = -1;
         last_cruise_speed = -999;
         last_odometer = 0xFFFFFFFFUL;
         last_cruise_slot_showing_odometer = false;
