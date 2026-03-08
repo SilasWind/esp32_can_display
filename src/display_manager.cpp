@@ -96,6 +96,10 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
     last_instant_consumption = -999;
     last_average_consumption = -999;
 
+    // BLE connection state
+    bleConnected = false;
+    last_bleConnected = false;
+
     // Warning state tracking
     last_warning_low_fuel = false;
     last_warning_oil_pressure = false;
@@ -319,6 +323,7 @@ void DisplayManager::update(VehicleData &data)
                 drawCenterData(data);
             }
             drawOutsideTemp(data);
+            drawBluetoothIcon();
             drawCruiseControl(data);
             drawTripOdometer(data);
             break;
@@ -981,6 +986,31 @@ void DisplayManager::drawOutsideTemp(VehicleData &data)
     }
 }
 
+void DisplayManager::drawBluetoothIcon()
+{
+    if (bleConnected == last_bleConnected)
+        return;
+
+    // Clear the BT icon area (left of temperature, same row)
+    tft.fillRect(0, 390, 85, 35, COLOR_BG);
+
+    if (bleConnected)
+    {
+        // Draw BT icon (codepoint 0x30 in Icons18 custom font)
+        tft.setFreeFont(ICONS18FONT);
+        tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+        tft.setCursor(12, 424); // Same baseline as snowflake icon
+        tft.printf("\u0030");   // Bluetooth icon
+    }
+
+    last_bleConnected = bleConnected;
+}
+
+void DisplayManager::setBleConnected(bool connected)
+{
+    bleConnected = connected;
+}
+
 void DisplayManager::drawCruiseControl(VehicleData &data)
 {
     // Bottom left: Cruise control speed
@@ -1341,6 +1371,7 @@ void DisplayManager::updateDisplayMode(VehicleData &data)
             last_oil_temp = -999;
             last_instant_consumption = -999;
             last_average_consumption = -999;
+            last_bleConnected = !bleConnected; // Force BT icon redraw
 
             // Reset door tracking to force car visualization redraw
             last_door_driver = !data.door_driver;
@@ -1408,6 +1439,7 @@ void DisplayManager::toggleMenu()
         last_hours = -1;
         last_minutes = -1;
         last_door_open = false;
+        last_bleConnected = !bleConnected; // Force BT icon redraw
         last_warning_low_fuel = !last_warning_low_fuel;
         last_warning_oil_pressure = !last_warning_oil_pressure;
         last_warning_coolant = !last_warning_coolant;

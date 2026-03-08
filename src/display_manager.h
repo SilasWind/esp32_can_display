@@ -122,6 +122,10 @@ private:
     bool last_door_trunk;
     bool last_car_visualization_shown;
 
+    // BLE connection state
+    bool bleConnected;
+    bool last_bleConnected;
+
     // Warning state tracking
     bool last_warning_low_fuel;
     bool last_warning_oil_pressure;
@@ -145,6 +149,7 @@ private:
     void drawTripOdometer(VehicleData &data);
     void drawLimitedDisplay(VehicleData &data);   // Limited mode: time, door status, odometer
     void drawCarVisualization(VehicleData &data); // Car with door overlays
+    void drawBluetoothIcon();                     // BLE connection indicator (temp row, left side)
 
     // Menu functions
     void drawMenu();
@@ -184,6 +189,9 @@ public:
 
     // Time control
     void setTime(int hours, int minutes);
+
+    // BLE state (set from main.cpp each loop)
+    void setBleConnected(bool connected);
 
     // Debug control
     void setDebugMode(bool enabled); // When true, keeps display in FULL mode regardless of ignition/CAN state
