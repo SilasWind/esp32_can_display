@@ -94,6 +94,49 @@ void setup()
 
 void loop()
 {
+    // Handle serial commands (e.g., "TIME HH:MM" to set clock)
+    if (Serial.available() > 0)
+    {
+        String cmd = Serial.readStringUntil('\n');
+        cmd.trim();
+
+        if (cmd.startsWith("TIME "))
+        {
+            // Parse "TIME HH:MM" command
+            String timeStr = cmd.substring(5);
+            int colonPos = timeStr.indexOf(':');
+            if (colonPos > 0)
+            {
+                int hours = timeStr.substring(0, colonPos).toInt();
+                int minutes = timeStr.substring(colonPos + 1).toInt();
+
+                if (hours >= 0 && hours < 24 && minutes >= 0 && minutes < 60)
+                {
+                    display.setTime(hours, minutes);
+                    Serial.printf("✓ Time set to %02d:%02d\n", hours, minutes);
+                }
+                else
+                {
+                    Serial.println("✗ Invalid time format. Use: TIME HH:MM (e.g., TIME 14:30)");
+                }
+            }
+            else
+            {
+                Serial.println("✗ Invalid format. Use: TIME HH:MM");
+            }
+        }
+        else if (cmd.equals("HELP"))
+        {
+            Serial.println("Available serial commands:");
+            Serial.println("  TIME HH:MM - Set clock time (e.g., TIME 14:30)");
+            Serial.println("  HELP       - Show this help message");
+        }
+        else if (cmd.length() > 0)
+        {
+            Serial.printf("✗ Unknown command: %s (type HELP for available commands)\n", cmd.c_str());
+        }
+    }
+
     // Update CAN data
     canParser.update();
 
