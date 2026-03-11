@@ -54,6 +54,11 @@ unsigned long menuDownPressTime = 0;
 bool menuDownLongPressHandled = false;
 const unsigned long MEDIA_LONG_PRESS_MS = 800; // 800ms hold → media skip
 
+// BLE connection state caching (reduces polling overhead)
+bool bleConnectedCached = false;
+unsigned long lastBleCheckTime = 0;
+const unsigned long BLE_CHECK_INTERVAL_MS = 2000; // Check BLE connection every 2 seconds (BLE can block during state changes)
+
 void setup()
 {
     Serial.begin(115200);
@@ -141,16 +146,13 @@ void loop()
         }
     }
 
-    // Update CAN data
+    // Update CAN data FIRST (critical timing - must happen before any blocking operations)
     canParser.update();
 
     // Get latest data
     VehicleData data = canParser.getData();
 
-    // Pass BLE connection state to display before updating
-    display.setBleConnected(bleKeyboard.isConnected());
-
-    // Update display
+    // Update display (uses CAN data to determine mode)
     display.update(data);
 
 #ifdef DEBUG_MODE
@@ -283,7 +285,7 @@ void loop()
         !menuUpLongPressHandled &&
         !display.isMenuActive() &&
         data.ignition_on &&
-        bleKeyboard.isConnected() &&
+        bleConnectedCached &&
         (currentTime - menuUpPressTime) >= MEDIA_LONG_PRESS_MS)
     {
         bleKeyboard.write(KEY_MEDIA_NEXT_TRACK);
@@ -297,7 +299,7 @@ void loop()
         !menuDownLongPressHandled &&
         !display.isMenuActive() &&
         data.ignition_on &&
-        bleKeyboard.isConnected() &&
+        bleConnectedCached &&
         (currentTime - menuDownPressTime) >= MEDIA_LONG_PRESS_MS)
     {
         bleKeyboard.write(KEY_MEDIA_PREVIOUS_TRACK);
@@ -405,6 +407,15 @@ void loop()
             Serial.printf("Performance: CPU → %d MHz, CAN → 32 msg/update (screen FULL)\n", getCpuFrequencyMhz());
         }
         lastDisplayMode = currentMode;
+    }
+
+    // Update BLE connection state at the END of loop (after all critical operations)
+    // BLE operations can block, so we do them last to avoid interfering with CAN/display timing
+    if (currentTime - lastBleCheckTime >= BLE_CHECK_INTERVAL_MS)
+    {
+        bleConnectedCached = bleKeyboard.isConnected();
+        lastBleCheckTime = currentTime;
+        display.setBleConnected(bleConnectedCached);
     }
 
     // Add delay to reduce power consumption

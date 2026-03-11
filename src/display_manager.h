@@ -137,7 +137,7 @@ private:
     // Display mode state
     DisplayMode currentDisplayMode;
     bool debugMode;                                       // When true, prevents display from entering OFF or LIMITED mode
-    static constexpr unsigned long CAN_TIMEOUT_MS = 5000; // 5 seconds without CAN = asleep
+    static constexpr unsigned long CAN_TIMEOUT_MS = 7000; // 7 seconds without CAN = asleep
 
     // MFD layout functions
     void drawStaticElements();
