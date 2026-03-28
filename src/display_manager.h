@@ -1,17 +1,24 @@
 #ifndef DISPLAY_MANAGER_H
 #define DISPLAY_MANAGER_H
 
-#include <TFT_eSPI.h>
-#include <FlickerFreePrint.h>
+#include "lgfx_setup.h"
+#include <lvgl.h>
+#include <Preferences.h>
+#include <esp_timer.h>
 #include "can_parser.h"
 
 // Backlight pin
 #define TFT_LED_PIN 27
 
+// Forward-declare LVGL icon fonts defined in src/fonts/lvgl/
+LV_FONT_DECLARE(icons_24);
+LV_FONT_DECLARE(icons_32);
+LV_FONT_DECLARE(google_sans_20);
+LV_FONT_DECLARE(google_sans_96);
+
 class DisplayManager
 {
 public:
-    // Center pages
     enum class CenterPage : uint8_t
     {
         Speed,
@@ -21,184 +28,214 @@ public:
         AvgSpeedAndTime
     };
 
-    // Display modes based on ignition and CAN bus state
     enum class DisplayMode : uint8_t
     {
-        OFF,     // CAN asleep and ignition off - screen off
-        LIMITED, // CAN awake but ignition off - show only time, door status, odometer
-        FULL     // Ignition on - full functionality
+        OFF,
+        LIMITED,
+        FULL
     };
 
-private:
-    // ===== Theme =====
-    // Color values in RGB565
-    static constexpr uint16_t COLOR_BG = 0x21ab; // #273345
-    static constexpr uint16_t COLOR_TEXT_PRIMARY = TFT_WHITE;
-    static constexpr uint16_t COLOR_TEXT_MUTED = TFT_DARKGREY;
-    static constexpr uint16_t COLOR_DIVIDER = TFT_LIGHTGREY;
-    static constexpr uint16_t COLOR_WARNING = TFT_RED;
-    static constexpr uint16_t COLOR_CAUTION = TFT_YELLOW;
-    static constexpr uint16_t COLOR_INFO = TFT_GREEN;
-    static constexpr uint16_t COLOR_HIGHLIGHT_BG = TFT_DARKGREY;
-    static constexpr uint16_t COLOR_DISABLED = TFT_DARKGREY;
-
-    TFT_eSPI tft;
-    FlickerFreePrint<TFT_eSPI> centerValuePrint;        // Flicker-free printing for center value
-    FlickerFreePrint<TFT_eSPI> timePrint;               // Flicker-free printing for clock
-    FlickerFreePrint<TFT_eSPI> cruisePrint;             // Flicker-free printing for cruise speed
-    FlickerFreePrint<TFT_eSPI> tripPrint;               // Flicker-free printing for trip distance
-    FlickerFreePrint<TFT_eSPI> menuBrightnessPrint;     // Flicker-free printing for menu brightness value
-    FlickerFreePrint<TFT_eSPI> menuTimePrint;           // Flicker-free printing for menu time value
-    FlickerFreePrint<TFT_eSPI> avgSpeedPrint;           // Flicker-free printing for average speed
-    FlickerFreePrint<TFT_eSPI> timeDrivenPrint;         // Flicker-free printing for time driven
-    FlickerFreePrint<TFT_eSPI> instantConsumptionPrint; // Flicker-free printing for instant consumption
-    FlickerFreePrint<TFT_eSPI> avgConsumptionPrint;     // Flicker-free printing for average consumption
-
-    static constexpr uint8_t NUM_CENTER_PAGES = 5;
-    uint8_t centerPageIndex; // Index into CenterPage order table
-
-    CenterPage getCenterPage() const;
-
-    // Menu system
-    bool menuActive;
-    int menuSelection; // 0=Day Brightness, 1=Night Brightness, 2=Set Time
-    const int NUM_MENU_ITEMS = 3;
-    bool adjustingValue;    // True when adjusting brightness or time
-    int adjustingTimeField; // 0=hours, 1=minutes
-    int tempHours;          // Temporary storage when setting time
-    int tempMinutes;
-    unsigned long timeSetMillis; // Offset for time calculation
-
-    // Menu state tracking (to prevent flickering)
-    int lastMenuSelection;
-    bool lastAdjustingValue;
-    int lastAdjustingTimeField;
-    int lastTempHours;
-    int lastTempMinutes;
-    int lastBrightnessMenu;
-    bool menuNeedsRedraw;
-
-    // Trip selection
-    uint8_t selectedTripForDisplay; // 1 or 2 (which trip to show in center display)
-    uint8_t last_selected_trip;     // Track trip selection changes
-
-    // Backlight control
-    int brightness;        // Current brightness 0-255
-    int dayBrightness;     // Day brightness 0-255 (when headlights off)
-    int nightBrightness;   // Night brightness 0-255 (when headlights on)
-    bool lastLowBeamState; // Track headlight state for brightness switching
-    const int PWM_CHANNEL = 0;
-    const int PWM_FREQ = 5000;
-    const int PWM_RESOLUTION = 8; // 8-bit (0-255)
-
-    // Last displayed values (to avoid unnecessary redraws)
-    float last_center_value;
-    int last_center_mode; // Track mode changes separately
-    float last_trip_distance;
-    int last_trip_cursor_x; // Track cursor position for trip odometer
-    float last_cruise_speed;
-    uint32_t last_odometer;
-    bool last_cruise_slot_showing_odometer;
-    float last_outside_temp;
-    float last_fuel_level;
-    int last_hours;
-    int last_minutes;
-    bool last_door_open;                 // Track door status
-    unsigned long last_dte_update;       // Track DTE update timing
-    unsigned long last_avg_speed_update; // Track average speed update timing
-    float last_average_speed;            // Track average speed
-    uint32_t last_time_driven;           // Track time driven
-    float last_coolant_temp;             // Track coolant temperature
-    float last_oil_temp;                 // Track oil temperature
-    float last_instant_consumption;      // Track instant consumption
-    float last_average_consumption;      // Track average consumption
-
-    // Door visualization state tracking
-    bool last_door_driver;
-    bool last_door_passenger;
-    bool last_door_rear_left;
-    bool last_door_rear_right;
-    bool last_door_hood;
-    bool last_door_trunk;
-    bool last_car_visualization_shown;
-
-    // BLE connection state
-    bool bleConnected;
-    bool last_bleConnected;
-
-    // Warning state tracking
-    bool last_warning_low_fuel;
-    bool last_warning_oil_pressure;
-    bool last_warning_coolant;
-    bool last_warning_washer_fluid;
-    bool last_low_beam_on;
-    uint8_t last_warning_brake;
-
-    // Display mode state
-    DisplayMode currentDisplayMode;
-    bool debugMode;                                       // When true, prevents display from entering OFF or LIMITED mode
-    static constexpr unsigned long CAN_TIMEOUT_MS = 7000; // 7 seconds without CAN = asleep
-
-    // MFD layout functions
-    void drawStaticElements();
-    void drawTime();
-    void drawWarnings(VehicleData &data);
-    void drawCenterData(VehicleData &data);
-    void drawOutsideTemp(VehicleData &data);
-    void drawCruiseControl(VehicleData &data);
-    void drawTripOdometer(VehicleData &data);
-    void drawLimitedDisplay(VehicleData &data);   // Limited mode: time, door status, odometer
-    void drawCarVisualization(VehicleData &data); // Car with door overlays
-    void drawBluetoothIcon();                     // BLE connection indicator (temp row, left side)
-
-    // Menu functions
-    void drawMenu();
-    void clearScreen();
-
-    // Display mode management
-    DisplayMode determineDisplayMode(VehicleData &data);
-    void updateDisplayMode(VehicleData &data);
-
-public:
     DisplayManager();
     void begin();
     void update(VehicleData &data);
-    void cycleCenterDataUp();   // MENU UP button
-    void cycleCenterDataDown(); // MENU DOWN button
-    CenterPage getCenterDataMode() { return getCenterPage(); }
 
-    // Trip selection
-    void cycleTripDisplay(); // Toggle between Trip 1 and Trip 2
-    uint8_t getSelectedTrip() const { return selectedTripForDisplay; }
+    void cycleCenterDataUp();
+    void cycleCenterDataDown();
+    CenterPage getCenterDataMode() { return _getCenterPage(); }
 
-    // Backlight control
-    void setDayBrightness(int level);   // 0-100 (percentage)
-    void setNightBrightness(int level); // 0-100 (percentage)
-    int getDayBrightness() { return (dayBrightness * 100) / 255; }
-    int getNightBrightness() { return (nightBrightness * 100) / 255; }
-    int getBrightness() { return (brightness * 100) / 255; }
+    void cycleTripDisplay();
+    uint8_t getSelectedTrip() const { return _selectedTrip; }
+
+    void setDayBrightness(int level);
+    void setNightBrightness(int level);
+    int getDayBrightness() { return (_dayBrightness * 100) / 255; }
+    int getNightBrightness() { return (_nightBrightness * 100) / 255; }
+    int getBrightness() { return (_brightness * 100) / 255; }
+
     void backlightOn();
     void backlightOff();
 
-    // Menu control
-    void toggleMenu();  // Enter/exit menu
-    void menuUp();      // Navigate up or increase value
-    void menuDown();    // Navigate down or decrease value
-    void menuConfirm(); // Select item or confirm value
-    bool isMenuActive() { return menuActive; }
-
-    // Time control
     void setTime(int hours, int minutes);
 
-    // BLE state (set from main.cpp each loop)
-    void setBleConnected(bool connected);
+    void toggleMenu();
+    void menuUp();
+    void menuDown();
+    void menuConfirm();
+    bool isMenuActive() const { return _menuActive; }
 
-    // Debug control
-    void setDebugMode(bool enabled); // When true, keeps display in FULL mode regardless of ignition/CAN state
-    bool isDebugMode() { return debugMode; }
+    DisplayMode getDisplayMode() const { return _currentMode; }
+    void setDebugMode(bool enabled) { _debugMode = enabled; }
+    bool isDebugMode() const { return _debugMode; }
 
-    // Display mode query (for power management)
-    DisplayMode getDisplayMode() const { return currentDisplayMode; }
+    void setBleConnected(bool connected) { _bleConnected = connected; }
+
+private:
+    // ===== Colour theme (RGB24 for lv_color_hex) =====
+    static constexpr uint32_t COLOR_BG = 0x273345;
+    static constexpr uint32_t COLOR_TEXT_PRIMARY = 0xFFFFFF;
+    static constexpr uint32_t COLOR_TEXT_MUTED = 0x808080;
+    static constexpr uint32_t COLOR_DIVIDER = 0xC0C0C0;
+    static constexpr uint32_t COLOR_WARNING = 0xFF0000;
+    static constexpr uint32_t COLOR_CAUTION = 0xFFFF00;
+    static constexpr uint32_t COLOR_INFO = 0x00FF00;
+    static constexpr uint32_t COLOR_HIGHLIGHT_BG = 0x404040;
+
+    // ===== Hardware =====
+    LGFX _tft;
+
+    // ===== LVGL =====
+    static constexpr int BUF_LINES = 48;
+    lv_disp_draw_buf_t _drawBuf;
+    lv_color_t *_buf1 = nullptr;
+    lv_color_t *_buf2 = nullptr;
+    lv_disp_drv_t _dispDrv;
+    lv_disp_t *_disp = nullptr;
+    esp_timer_handle_t _lvglTickTimer = nullptr;
+
+    // Screens
+    lv_obj_t *_scrFull = nullptr;
+    lv_obj_t *_scrLimited = nullptr;
+    lv_obj_t *_scrMenu = nullptr;
+
+    // ---- Full-screen widgets ----
+    lv_obj_t *_lblTime = nullptr;
+
+    // Warning row (y=0..70)
+    lv_obj_t *_lblWarnOil = nullptr;
+    lv_obj_t *_lblWarnCoolant = nullptr;
+    lv_obj_t *_lblWarnWasher = nullptr;
+    lv_obj_t *_lblWarnFuel = nullptr;
+
+    // Center area (y=70..385)
+    lv_obj_t *_lblPageTitle = nullptr;
+    lv_obj_t *_lblTripIndicator = nullptr;
+    lv_obj_t *_lblCenterValue = nullptr;
+    lv_obj_t *_lblCenterUnit = nullptr;
+    lv_obj_t *_lblCenterFuel = nullptr;
+    lv_obj_t *_lblCenterFuelIcon = nullptr;
+    // Dual-row pages
+    lv_obj_t *_lblIcon1 = nullptr;
+    lv_obj_t *_lblIcon2 = nullptr;
+    lv_obj_t *_lblVal1 = nullptr;
+    lv_obj_t *_lblVal2 = nullptr;
+    lv_obj_t *_lblUnitRow = nullptr;
+
+    // Footer (y=385..435)
+    lv_obj_t *_lblOutsideTemp = nullptr;
+    lv_obj_t *_lblSnowIcon = nullptr;
+    lv_obj_t *_lblBTIcon = nullptr;
+
+    // Bottom row (y=435..480)
+    lv_obj_t *_lblCruiseOdo = nullptr;
+    lv_obj_t *_lblTripOdo = nullptr;
+
+    // ---- Limited-screen widgets ----
+    lv_obj_t *_lblLimTime = nullptr;
+    lv_obj_t *_lblLimOdo = nullptr;
+    lv_obj_t *_lblLimTrip = nullptr;
+
+    // ---- Menu-screen widgets ----
+    lv_obj_t *_menuRowBg[3] = {};
+    lv_obj_t *_lblMenuName[3] = {};
+    lv_obj_t *_lblMenuVal[3] = {};
+    lv_obj_t *_menuUnderline = nullptr;
+
+    // ===== Backlight =====
+    int _brightness = 255;
+    int _dayBrightness = 255;
+    int _nightBrightness = 128;
+    bool _lastNightState = false;
+    static constexpr int PWM_CHANNEL = 0;
+    static constexpr int PWM_FREQ = 5000;
+    static constexpr int PWM_RESOLUTION = 8;
+
+    // ===== Timekeeping =====
+    int64_t _timeOffsetUs = 0;
+
+    // ===== Center page =====
+    static constexpr uint8_t NUM_CENTER_PAGES = 5;
+    uint8_t _centerPageIdx = 0;
+    CenterPage _getCenterPage() const;
+
+    // ===== Menu =====
+    bool _menuActive = false;
+    int _menuSelection = 0;
+    static constexpr int NUM_MENU_ITEMS = 3;
+    bool _adjustingValue = false;
+    int _adjustingTimeField = 0;
+    int _tempHours = 0;
+    int _tempMinutes = 0;
+
+    // ===== Trip =====
+    uint8_t _selectedTrip = 1;
+
+    // ===== BLE =====
+    bool _bleConnected = false;
+
+    // ===== Display mode =====
+    DisplayMode _currentMode = DisplayMode::FULL;
+    bool _debugMode = false;
+    static constexpr unsigned long CAN_TIMEOUT_MS = 7000;
+
+    // ===== Dirty-state tracking =====
+    int _lastHours = -1;
+    int _lastMinutes = -1;
+    int _lastCenterMode = -1;
+    float _lastCenterValue = -999;
+    float _lastTripDistance = -999;
+    float _lastCruiseSpeed = -999;
+    uint32_t _lastOdometer = 0xFFFFFFFFUL;
+    bool _lastCruiseSlotOdo = false;
+    float _lastOutsideTemp = -999;
+    float _lastFuelLevel = -999;
+    float _lastAverageSpeed = -999;
+    uint32_t _lastTimeDriven = 0;
+    float _lastCoolantTemp = -999;
+    float _lastOilTemp = -999;
+    float _lastInstantConsumption = -999;
+    float _lastAvgConsumption = -999;
+    bool _lastBleConnected = false;
+    bool _lastWarnLowFuel = false;
+    bool _lastWarnOil = false;
+    bool _lastWarnCoolant = false;
+    bool _lastWarnWasher = false;
+    uint8_t _lastWarnBrake = 0;
+    uint8_t _lastSelectedTrip = 1;
+    unsigned long _lastDteUpdate = 0;
+    unsigned long _lastAvgSpeedUpdate = 0;
+
+    // ===== LVGL callbacks =====
+    static void _lvglFlush(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *colorMap);
+    static void _lvglTickCb(void *arg);
+
+    // ===== Screen builders =====
+    void _buildFullScreen();
+    void _buildLimitedScreen();
+    void _buildMenuScreen();
+    void _applyScreenStyle(lv_obj_t *scr);
+    lv_obj_t *_makeDivider(lv_obj_t *parent, int y);
+
+    // ===== Update helpers =====
+    void _updateFull(VehicleData &data);
+    void _updateLimited(VehicleData &data);
+    void _updateMenu();
+
+    void _updateTime(lv_obj_t *lblTime);
+    void _updateWarnings(VehicleData &data);
+    void _updateCenterData(VehicleData &data);
+    void _updateOutsideTemp(VehicleData &data);
+    void _updateBTIcon();
+    void _updateCruiseOdo(VehicleData &data);
+    void _updateTripOdo(VehicleData &data);
+
+    // ===== Mode management =====
+    DisplayMode _determineMode(VehicleData &data);
+    void _handleModeChange(DisplayMode newMode);
+    void _resetDirtyState(bool forDoors = false);
+
+    // ===== Helpers =====
+    int64_t _clockMs() const { return (esp_timer_get_time() + _timeOffsetUs) / 1000LL; }
+    void _applyBrightness(int val);
 };
 
-#endif
+#endif // DISPLAY_MANAGER_H

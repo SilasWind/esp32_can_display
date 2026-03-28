@@ -6,7 +6,7 @@
 #include <NimBLEDevice.h>
 
 // Debug mode - enables GPIO button fallback (for testing without car)
-// #define DEBUG_MODE
+#define DEBUG_MODE
 
 #ifdef DEBUG_MODE
 #include "button_manager.h"
@@ -80,7 +80,7 @@ void setup()
     // Initialize display (backlight turns on automatically at 100%)
     Serial.println("Initializing display...");
     display.begin();
-    display.setDebugMode(false);
+    display.setDebugMode(true);
 
     // Set clock to compile-time (= upload time) automatically
     display.setTime(BUILD_HOUR, BUILD_MIN);
@@ -360,7 +360,7 @@ void loop()
     // Future trip reset with long press
     if (buttons.isConfirmLongPressed())
     {
-        canParser.resetTrip();
+        canParser.resetTrip(2);
         Serial.println("CONFIRM long press → Trip reset!");
     }
 #endif

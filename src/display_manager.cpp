@@ -1,454 +1,1003 @@
 #include "display_manager.h"
-#include "fonts/Icons64.h"
-#include "fonts/Icons24.h"
-#include "fonts/Icons18.h"
-#include "fonts/Roboto14.h"
-#include "fonts/Roboto16.h"
-#include "fonts/FreeSans24.h"
 #include <Preferences.h>
-#include <PNGdec.h>
 
-// Car door images
-#include "images/base.h"
-#include "images/door_fl.h"
-#include "images/door_fr.h"
-#include "images/door_rl.h"
-#include "images/door_rr.h"
-#include "images/hood.h"
-#include "images/trunk.h"
-
-// PNG decoder instance and static variables for callback
-TFT_eSPI *tft_ptr = nullptr; // Pointer to TFT instance for PNG callback
-PNG png;                     // PNG decoder instance
-int16_t png_xpos = 0;
-int16_t png_ypos = 0;
-
-#define ICONS64FONT &Icons64pt7b
-#define ICONS24FONT &Icons24pt7b
-#define ICONS18FONT &Icons18pt7b
-#define ROBOTO14FONT &__Roboto_Regular14pt8b
-#define ROBOTO16FONT &Roboto_Regular16pt8b
-#define FREESANS24FONT &NewFreeSans24pt7b
-#define MAX_IMAGE_WIDTH 120
-
-// PNG draw callback with transparency support
-int pngDraw(PNGDRAW *pDraw)
+// ============================================================
+//  LVGL flush callback
+// ============================================================
+void DisplayManager::_lvglFlush(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *colorMap)
 {
-    uint16_t lineBuffer[MAX_IMAGE_WIDTH];
-    uint8_t maskBuffer[1 + MAX_IMAGE_WIDTH / 8];
-
-    png.getLineAsRGB565(pDraw, lineBuffer, PNG_RGB565_BIG_ENDIAN, 0xffffffff);
-
-    if (png.getAlphaMask(pDraw, maskBuffer, 255))
-    {
-        // pushMaskedImage handles transparency
-        tft_ptr->pushMaskedImage(png_xpos, png_ypos + pDraw->y, pDraw->iWidth, 1, lineBuffer, maskBuffer);
-    }
-    return 1;
+    LGFX *tft = static_cast<LGFX *>(drv->user_data);
+    int32_t w = area->x2 - area->x1 + 1;
+    int32_t h = area->y2 - area->y1 + 1;
+    tft->startWrite();
+    tft->setAddrWindow(area->x1, area->y1, w, h);
+    tft->writePixels(reinterpret_cast<lgfx::rgb565_t *>(colorMap), w * h);
+    tft->endWrite();
+    lv_disp_flush_ready(drv);
 }
 
-DisplayManager::DisplayManager() : tft(TFT_eSPI()),
-                                   centerValuePrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
-                                   timePrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
-                                   cruisePrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
-                                   tripPrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
-                                   menuBrightnessPrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
-                                   menuTimePrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
-                                   avgSpeedPrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
-                                   timeDrivenPrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
-                                   instantConsumptionPrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
-                                   avgConsumptionPrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG)
+// ============================================================
+//  esp_timer periodic callback → lv_tick_inc(1)
+// ============================================================
+void DisplayManager::_lvglTickCb(void * /*arg*/)
 {
-    centerPageIndex = 0; // Start with first page in order
+    lv_tick_inc(1);
+}
 
-    // Load saved brightness from NVS (default to 100% day, 50% night if not saved)
+// ============================================================
+//  Constructor
+// ============================================================
+DisplayManager::DisplayManager()
+{
     Preferences prefs;
-    prefs.begin("display", true); // Read-only
-    dayBrightness = prefs.getUInt("dayBright", 255);
-    nightBrightness = prefs.getUInt("nightBright", 128); // ~50%
+    prefs.begin("display", true);
+    _dayBrightness = prefs.getUInt("dayBright", 255);
+    _nightBrightness = prefs.getUInt("nightBright", 128);
     prefs.end();
+    _brightness = _dayBrightness;
 
-    brightness = dayBrightness; // Start with day brightness
-    lastLowBeamState = false;
-    debugMode = false;
-
-    Serial.printf("Loaded brightness from NVS: Day=%d/255 (%d%%), Night=%d/255 (%d%%)\n",
-                  dayBrightness, (dayBrightness * 100) / 255,
-                  nightBrightness, (nightBrightness * 100) / 255);
-    last_center_value = -999;
-    last_center_mode = -1; // Force initial draw
-    last_trip_distance = -999;
-    last_trip_cursor_x = -1; // Force initial draw
-    last_cruise_speed = -999;
-    last_odometer = 0xFFFFFFFFUL;
-    last_cruise_slot_showing_odometer = false;
-    last_outside_temp = -999;
-    last_fuel_level = -999;
-    last_hours = -1;
-    last_minutes = -1;
-    last_door_open = false;
-    last_dte_update = 0;
-    last_avg_speed_update = 0;
-    last_average_speed = -999;
-    last_time_driven = 0;
-    last_coolant_temp = -999;
-    last_oil_temp = -999;
-    last_instant_consumption = -999;
-    last_average_consumption = -999;
-
-    // BLE connection state
-    bleConnected = false;
-    last_bleConnected = false;
-
-    // Warning state tracking
-    last_warning_low_fuel = false;
-    last_warning_oil_pressure = false;
-    last_warning_coolant = false;
-    last_warning_washer_fluid = false;
-    last_low_beam_on = false;
-    last_warning_brake = 0;
-
-    // Door visualization state tracking
-    last_door_driver = false;
-    last_door_passenger = false;
-    last_door_rear_left = false;
-    last_door_rear_right = false;
-    last_door_hood = false;
-    last_door_trunk = false;
-    last_car_visualization_shown = false;
-
-    // Display mode
-    currentDisplayMode = DisplayMode::FULL;
-
-    // Set TFT pointer for PNG callback
-    tft_ptr = &tft;
-
-    // Menu system
-    menuActive = false;
-    menuSelection = 0;
-    adjustingValue = false;
-    adjustingTimeField = 0;
-    tempHours = 0;
-    tempMinutes = 0;
-    timeSetMillis = 0;
-
-    // Menu state tracking
-    lastMenuSelection = -1;
-    lastAdjustingValue = false;
-    lastAdjustingTimeField = -1;
-    lastTempHours = -1;
-    lastTempMinutes = -1;
-    lastBrightnessMenu = -1;
-    menuNeedsRedraw = true;
-
-    // Trip selection - default to Trip 1
-    selectedTripForDisplay = 1;
-    last_selected_trip = 1;
+    Serial.printf("Loaded brightness: Day=%d/255, Night=%d/255\n",
+                  _dayBrightness, _nightBrightness);
 }
 
+// ============================================================
+//  begin()
+// ============================================================
 void DisplayManager::begin()
 {
-    // Initialize backlight PWM
+    // --- Backlight (LEDC) ---
     ledcSetup(PWM_CHANNEL, PWM_FREQ, PWM_RESOLUTION);
     ledcAttachPin(TFT_LED_PIN, PWM_CHANNEL);
-    ledcWrite(PWM_CHANNEL, brightness);
+    ledcWrite(PWM_CHANNEL, _brightness);
+    Serial.println("✓ Backlight initialised");
 
-    Serial.println("✓ Backlight initialized");
+    // --- LovyanGFX ---
+    _tft.init();
+    _tft.setRotation(0);
+    _tft.fillScreen(lgfx::color565(0x27, 0x33, 0x45));
+    Serial.println("✓ LGFX initialised");
 
-    // Initialize display
-    tft.init();
-    tft.setRotation(0); // Portrait mode
-    tft.fillScreen(COLOR_BG);
+    // --- LVGL ---
+    lv_init();
+    _buf1 = static_cast<lv_color_t *>(heap_caps_malloc(320 * BUF_LINES * sizeof(lv_color_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL));
+    _buf2 = static_cast<lv_color_t *>(heap_caps_malloc(320 * BUF_LINES * sizeof(lv_color_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL));
+    lv_disp_draw_buf_init(&_drawBuf, _buf1, _buf2, 320 * BUF_LINES);
 
-    tft.setFreeFont(ICONS64FONT);
-    tft.setCursor(100, 290);
-    tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-    tft.printf("\u0023"); // VW logo
+    lv_disp_drv_init(&_dispDrv);
+    _dispDrv.hor_res = 320;
+    _dispDrv.ver_res = 480;
+    _dispDrv.flush_cb = _lvglFlush;
+    _dispDrv.draw_buf = &_drawBuf;
+    _dispDrv.user_data = &_tft;
+    _disp = lv_disp_drv_register(&_dispDrv);
 
-    delay(1000); // Show logo for 1 second
+    // LVGL tick via esp_timer (1 ms)
+    esp_timer_create_args_t timerArgs = {};
+    timerArgs.callback = _lvglTickCb;
+    timerArgs.name = "lvgl_tick";
+    esp_timer_create(&timerArgs, &_lvglTickTimer);
+    esp_timer_start_periodic(_lvglTickTimer, 1000);
+    Serial.println("✓ LVGL initialised");
 
-    drawStaticElements();
+    // --- Build static screens ---
+    _buildFullScreen();
+    _buildLimitedScreen();
+    _buildMenuScreen();
 
-    Serial.println("✓ Display initialized");
+    lv_scr_load(_scrFull);
+    lv_timer_handler();
+    Serial.println("✓ Display initialised");
 }
 
-void DisplayManager::setDayBrightness(int level)
+// ============================================================
+//  Screen style helpers
+// ============================================================
+void DisplayManager::_applyScreenStyle(lv_obj_t *scr)
 {
-    // level is 5-100 (percentage), minimum 5% to keep display visible
-    if (level < 5)
-        level = 5;
-    if (level > 100)
-        level = 100;
-
-    dayBrightness = (level * 255) / 100;
-
-    // Save to NVS
-    Preferences prefs;
-    prefs.begin("display", false); // Read-write
-    prefs.putUInt("dayBright", dayBrightness);
-    prefs.end();
-
-    Serial.printf("Day brightness set to %d%% (%d/255) and saved to NVS\n", level, dayBrightness);
+    lv_obj_set_style_bg_color(scr, lv_color_hex(COLOR_BG), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_border_width(scr, 0, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(scr, 0, LV_PART_MAIN);
 }
 
-void DisplayManager::setNightBrightness(int level)
+lv_obj_t *DisplayManager::_makeDivider(lv_obj_t *parent, int y)
 {
-    // level is 5-100 (percentage), minimum 5% to keep display visible
-    if (level < 5)
-        level = 5;
-    if (level > 100)
-        level = 100;
-
-    nightBrightness = (level * 255) / 100;
-
-    // Save to NVS
-    Preferences prefs;
-    prefs.begin("display", false); // Read-write
-    prefs.putUInt("nightBright", nightBrightness);
-    prefs.end();
-
-    Serial.printf("Night brightness set to %d%% (%d/255) and saved to NVS\n", level, nightBrightness);
+    lv_obj_t *d = lv_obj_create(parent);
+    lv_obj_set_size(d, 300, 1);
+    lv_obj_set_pos(d, 10, y);
+    lv_obj_set_style_bg_color(d, lv_color_hex(COLOR_DIVIDER), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(d, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_border_width(d, 0, LV_PART_MAIN);
+    lv_obj_set_style_radius(d, 0, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(d, 0, LV_PART_MAIN);
+    return d;
 }
 
-void DisplayManager::backlightOn()
+// ============================================================
+//  _buildFullScreen
+// ============================================================
+void DisplayManager::_buildFullScreen()
 {
-    // Restore appropriate brightness based on headlight state
-    brightness = lastLowBeamState ? nightBrightness : dayBrightness;
-    ledcWrite(PWM_CHANNEL, brightness);
-}
+    _scrFull = lv_obj_create(NULL);
+    _applyScreenStyle(_scrFull);
 
-void DisplayManager::backlightOff()
-{
-    // Turn off backlight
-    brightness = 0;
-    ledcWrite(PWM_CHANNEL, 0);
-}
+    _makeDivider(_scrFull, 70);
+    _makeDivider(_scrFull, 385);
+    _makeDivider(_scrFull, 435);
 
-void DisplayManager::update(VehicleData &data)
-{
-    // Update display mode based on ignition and CAN bus state
-    updateDisplayMode(data);
+    // Clock
+    _lblTime = lv_label_create(_scrFull);
+    lv_obj_set_style_text_font(_lblTime, &lv_font_montserrat_24, LV_PART_MAIN);
+    lv_obj_set_style_text_color(_lblTime, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(_lblTime, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_pos(_lblTime, 20, 22);
+    lv_label_set_text(_lblTime, "--:--");
 
-    // Calculate brightness with instrument cluster dimming factor
-    // Night mode is active if low beam is on OR raw dimming value is not 0
-    bool isNightMode = data.low_beam_on || (data.raw_dimming_level != 0);
-    int baseBrightness = isNightMode ? nightBrightness : dayBrightness;
-    float dimmingFactor = data.dimming_level / 100.0f;
-    int calculatedBrightness = (int)(baseBrightness * dimmingFactor);
-
-    // Apply brightness change (either from mode toggle or dimming change)
-    if ((isNightMode != lastLowBeamState || calculatedBrightness != brightness) &&
-        brightness != 0) // Don't change if screen is off
+    // Warning icons
+    const int warnY = 14, warnX0 = 120, warnGap = 40;
+    auto makeWarn = [&](int x) -> lv_obj_t *
     {
-        bool modeChanged = (isNightMode != lastLowBeamState);
-        lastLowBeamState = isNightMode;
-        brightness = calculatedBrightness;
-        ledcWrite(PWM_CHANNEL, brightness);
+        lv_obj_t *l = lv_label_create(_scrFull);
+        lv_obj_set_style_text_font(l, &icons_32, LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(l, LV_OPA_TRANSP, LV_PART_MAIN);
+        lv_obj_set_pos(l, x, warnY);
+        lv_label_set_text(l, "");
+        lv_obj_add_flag(l, LV_OBJ_FLAG_HIDDEN);
+        return l;
+    };
+    _lblWarnOil = makeWarn(warnX0);
+    _lblWarnCoolant = makeWarn(warnX0 + warnGap);
+    _lblWarnWasher = makeWarn(warnX0 + warnGap * 2);
+    _lblWarnFuel = makeWarn(warnX0 + warnGap * 3);
 
-        if (modeChanged)
-        {
-            Serial.printf("Brightness switched to %s mode: %d%% base, %d%% dimming = %d%% final (%d/255)\n",
-                          isNightMode ? "night" : "day",
-                          (baseBrightness * 100) / 255,
-                          data.dimming_level,
-                          (brightness * 100) / 255, brightness);
-        }
+    // Page title
+    _lblPageTitle = lv_label_create(_scrFull);
+    lv_obj_set_style_text_font(_lblPageTitle, &google_sans_20, LV_PART_MAIN);
+    lv_obj_set_style_text_color(_lblPageTitle, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(_lblPageTitle, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_width(_lblPageTitle, 240);
+    lv_obj_set_style_text_align(_lblPageTitle, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+    lv_obj_set_pos(_lblPageTitle, 40, 88);
+    lv_label_set_text(_lblPageTitle, "");
+
+    // Trip indicator
+    _lblTripIndicator = lv_label_create(_scrFull);
+    lv_obj_set_style_text_font(_lblTripIndicator, &google_sans_20, LV_PART_MAIN);
+    lv_obj_set_style_text_color(_lblTripIndicator, lv_color_hex(COLOR_TEXT_MUTED), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(_lblTripIndicator, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_pos(_lblTripIndicator, 26, 88);
+    lv_label_set_text(_lblTripIndicator, "");
+    lv_obj_add_flag(_lblTripIndicator, LV_OBJ_FLAG_HIDDEN);
+
+    // Big centre value
+    _lblCenterValue = lv_label_create(_scrFull);
+    lv_obj_set_style_text_font(_lblCenterValue, &google_sans_96, LV_PART_MAIN);
+    lv_obj_set_style_text_color(_lblCenterValue, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(_lblCenterValue, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_width(_lblCenterValue, 300);
+    lv_obj_set_style_text_align(_lblCenterValue, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+    lv_obj_set_pos(_lblCenterValue, 10, 170);
+    lv_label_set_text(_lblCenterValue, "");
+    lv_obj_add_flag(_lblCenterValue, LV_OBJ_FLAG_HIDDEN);
+
+    // Centre unit
+    _lblCenterUnit = lv_label_create(_scrFull);
+    lv_obj_set_style_text_font(_lblCenterUnit, &google_sans_20, LV_PART_MAIN);
+    lv_obj_set_style_text_color(_lblCenterUnit, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(_lblCenterUnit, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_width(_lblCenterUnit, 300);
+    lv_obj_set_style_text_align(_lblCenterUnit, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+    lv_obj_set_pos(_lblCenterUnit, 10, 280);
+    lv_label_set_text(_lblCenterUnit, "");
+    lv_obj_add_flag(_lblCenterUnit, LV_OBJ_FLAG_HIDDEN);
+
+    // Fuel level (DTE page)
+    _lblCenterFuelIcon = lv_label_create(_scrFull);
+    lv_obj_set_style_text_font(_lblCenterFuelIcon, &icons_24, LV_PART_MAIN);
+    lv_obj_set_style_text_color(_lblCenterFuelIcon, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(_lblCenterFuelIcon, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_pos(_lblCenterFuelIcon, 110, 318);
+    lv_label_set_text(_lblCenterFuelIcon, "\x21");
+    lv_obj_add_flag(_lblCenterFuelIcon, LV_OBJ_FLAG_HIDDEN);
+
+    _lblCenterFuel = lv_label_create(_scrFull);
+    lv_obj_set_style_text_font(_lblCenterFuel, &lv_font_montserrat_18, LV_PART_MAIN);
+    lv_obj_set_style_text_color(_lblCenterFuel, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(_lblCenterFuel, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_width(_lblCenterFuel, 160);
+    lv_obj_set_style_text_align(_lblCenterFuel, LV_TEXT_ALIGN_LEFT, LV_PART_MAIN);
+    lv_obj_set_pos(_lblCenterFuel, 142, 320);
+    lv_label_set_text(_lblCenterFuel, "");
+    lv_obj_add_flag(_lblCenterFuel, LV_OBJ_FLAG_HIDDEN);
+
+    // Dual-row icons + values
+    auto makeIcon32 = [&](int x, int y) -> lv_obj_t *
+    {
+        lv_obj_t *l = lv_label_create(_scrFull);
+        lv_obj_set_style_text_font(l, &icons_32, LV_PART_MAIN);
+        lv_obj_set_style_text_color(l, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(l, LV_OPA_TRANSP, LV_PART_MAIN);
+        lv_obj_set_pos(l, x, y);
+        lv_label_set_text(l, "");
+        lv_obj_add_flag(l, LV_OBJ_FLAG_HIDDEN);
+        return l;
+    };
+    auto makeVal36 = [&](int x, int y) -> lv_obj_t *
+    {
+        lv_obj_t *l = lv_label_create(_scrFull);
+        lv_obj_set_style_text_font(l, &lv_font_montserrat_36, LV_PART_MAIN);
+        lv_obj_set_style_text_color(l, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(l, LV_OPA_TRANSP, LV_PART_MAIN);
+        lv_obj_set_pos(l, x, y);
+        lv_label_set_text(l, "");
+        lv_obj_add_flag(l, LV_OBJ_FLAG_HIDDEN);
+        return l;
+    };
+    _lblIcon1 = makeIcon32(60, 155);
+    _lblVal1 = makeVal36(105, 148);
+    _lblIcon2 = makeIcon32(60, 270);
+    _lblVal2 = makeVal36(105, 263);
+
+    _lblUnitRow = lv_label_create(_scrFull);
+    lv_obj_set_style_text_font(_lblUnitRow, &google_sans_20, LV_PART_MAIN);
+    lv_obj_set_style_text_color(_lblUnitRow, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(_lblUnitRow, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_width(_lblUnitRow, 300);
+    lv_obj_set_style_text_align(_lblUnitRow, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+    lv_obj_set_pos(_lblUnitRow, 10, 335);
+    lv_label_set_text(_lblUnitRow, "");
+    lv_obj_add_flag(_lblUnitRow, LV_OBJ_FLAG_HIDDEN);
+
+    // Snowflake icon
+    _lblSnowIcon = lv_label_create(_scrFull);
+    lv_obj_set_style_text_font(_lblSnowIcon, &icons_24, LV_PART_MAIN);
+    lv_obj_set_style_text_color(_lblSnowIcon, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(_lblSnowIcon, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_pos(_lblSnowIcon, 100, 395);
+    lv_label_set_text(_lblSnowIcon, "\u002A"); // U+002A
+    lv_obj_add_flag(_lblSnowIcon, LV_OBJ_FLAG_HIDDEN);
+
+    // Outside temperature
+    _lblOutsideTemp = lv_label_create(_scrFull);
+    lv_obj_set_style_text_font(_lblOutsideTemp, &lv_font_montserrat_24, LV_PART_MAIN);
+    lv_obj_set_style_text_color(_lblOutsideTemp, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(_lblOutsideTemp, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_pos(_lblOutsideTemp, 130, 395);
+    lv_label_set_text(_lblOutsideTemp, "--");
+
+    // BT icon
+    _lblBTIcon = lv_label_create(_scrFull);
+    lv_obj_set_style_text_font(_lblBTIcon, &icons_24, LV_PART_MAIN);
+    lv_obj_set_style_text_color(_lblBTIcon, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(_lblBTIcon, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_pos(_lblBTIcon, 12, 393);
+    lv_label_set_text(_lblBTIcon, "0"); // U+0030 Bluetooth
+    lv_obj_add_flag(_lblBTIcon, LV_OBJ_FLAG_HIDDEN);
+
+    // Cruise / ODO (bottom-left)
+    _lblCruiseOdo = lv_label_create(_scrFull);
+    lv_obj_set_style_text_font(_lblCruiseOdo, &lv_font_montserrat_18, LV_PART_MAIN);
+    lv_obj_set_style_text_color(_lblCruiseOdo, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(_lblCruiseOdo, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_pos(_lblCruiseOdo, 10, 447);
+    lv_label_set_text(_lblCruiseOdo, "");
+
+    // Trip ODO (bottom-right, right-aligned)
+    _lblTripOdo = lv_label_create(_scrFull);
+    lv_obj_set_style_text_font(_lblTripOdo, &lv_font_montserrat_18, LV_PART_MAIN);
+    lv_obj_set_style_text_color(_lblTripOdo, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(_lblTripOdo, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_width(_lblTripOdo, 130);
+    lv_obj_set_style_text_align(_lblTripOdo, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
+    lv_obj_set_pos(_lblTripOdo, 180, 447);
+    lv_label_set_text(_lblTripOdo, "");
+}
+
+// ============================================================
+//  _buildLimitedScreen
+// ============================================================
+void DisplayManager::_buildLimitedScreen()
+{
+    _scrLimited = lv_obj_create(NULL);
+    _applyScreenStyle(_scrLimited);
+    _makeDivider(_scrLimited, 70);
+    _makeDivider(_scrLimited, 435);
+
+    _lblLimTime = lv_label_create(_scrLimited);
+    lv_obj_set_style_text_font(_lblLimTime, &lv_font_montserrat_24, LV_PART_MAIN);
+    lv_obj_set_style_text_color(_lblLimTime, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(_lblLimTime, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_pos(_lblLimTime, 20, 22);
+    lv_label_set_text(_lblLimTime, "--:--");
+
+    _lblLimOdo = lv_label_create(_scrLimited);
+    lv_obj_set_style_text_font(_lblLimOdo, &lv_font_montserrat_18, LV_PART_MAIN);
+    lv_obj_set_style_text_color(_lblLimOdo, lv_color_hex(COLOR_TEXT_MUTED), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(_lblLimOdo, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_pos(_lblLimOdo, 10, 447);
+    lv_label_set_text(_lblLimOdo, "");
+
+    _lblLimTrip = lv_label_create(_scrLimited);
+    lv_obj_set_style_text_font(_lblLimTrip, &lv_font_montserrat_18, LV_PART_MAIN);
+    lv_obj_set_style_text_color(_lblLimTrip, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(_lblLimTrip, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_width(_lblLimTrip, 130);
+    lv_obj_set_style_text_align(_lblLimTrip, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
+    lv_obj_set_pos(_lblLimTrip, 180, 447);
+    lv_label_set_text(_lblLimTrip, "");
+}
+
+// ============================================================
+//  _buildMenuScreen
+// ============================================================
+void DisplayManager::_buildMenuScreen()
+{
+    _scrMenu = lv_obj_create(NULL);
+    _applyScreenStyle(_scrMenu);
+
+    lv_obj_t *hdr = lv_label_create(_scrMenu);
+    lv_obj_set_style_text_font(hdr, &lv_font_montserrat_18, LV_PART_MAIN);
+    lv_obj_set_style_text_color(hdr, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(hdr, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_pos(hdr, 20, 20);
+    lv_label_set_text(hdr, "Einstellungen");
+    _makeDivider(_scrMenu, 60);
+
+    static const char *kRowNames[3] = {"Tag-Helligkeit", "Nacht-Helligkeit", "Uhrzeit"};
+    const int rowX = 10, rowW = 300, rowH = 72, row0Y = 110, rowGap = 10;
+
+    for (int i = 0; i < 3; i++)
+    {
+        int y = row0Y + i * (rowH + rowGap);
+
+        lv_obj_t *bg = lv_obj_create(_scrMenu);
+        lv_obj_set_size(bg, rowW, rowH);
+        lv_obj_set_pos(bg, rowX, y);
+        lv_obj_set_style_bg_color(bg, lv_color_hex(COLOR_BG), LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(bg, LV_OPA_COVER, LV_PART_MAIN);
+        lv_obj_set_style_border_width(bg, 0, LV_PART_MAIN);
+        lv_obj_set_style_radius(bg, 0, LV_PART_MAIN);
+        lv_obj_set_style_pad_all(bg, 0, LV_PART_MAIN);
+        _menuRowBg[i] = bg;
+        _makeDivider(_scrMenu, y + rowH);
+
+        lv_obj_t *nm = lv_label_create(bg);
+        lv_obj_set_style_text_font(nm, &lv_font_montserrat_18, LV_PART_MAIN);
+        lv_obj_set_style_text_color(nm, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(nm, LV_OPA_TRANSP, LV_PART_MAIN);
+        lv_obj_set_pos(nm, 12, 22);
+        lv_label_set_text(nm, kRowNames[i]);
+        _lblMenuName[i] = nm;
+
+        lv_obj_t *vl = lv_label_create(bg);
+        lv_obj_set_style_text_font(vl, &lv_font_montserrat_18, LV_PART_MAIN);
+        lv_obj_set_style_text_color(vl, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(vl, LV_OPA_TRANSP, LV_PART_MAIN);
+        lv_obj_set_width(vl, 80);
+        lv_obj_set_style_text_align(vl, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
+        lv_obj_set_pos(vl, 210, 22);
+        lv_label_set_text(vl, "");
+        _lblMenuVal[i] = vl;
     }
 
-    if (menuActive)
+    // Underline for time field
+    _menuUnderline = lv_obj_create(_scrMenu);
+    lv_obj_set_size(_menuUnderline, 30, 2);
+    lv_obj_set_style_bg_color(_menuUnderline, lv_color_hex(COLOR_CAUTION), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(_menuUnderline, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_border_width(_menuUnderline, 0, LV_PART_MAIN);
+    lv_obj_set_style_radius(_menuUnderline, 0, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(_menuUnderline, 0, LV_PART_MAIN);
+    lv_obj_add_flag(_menuUnderline, LV_OBJ_FLAG_HIDDEN);
+}
+
+// ============================================================
+//  update() — called every loop
+// ============================================================
+void DisplayManager::update(VehicleData &data)
+{
+    DisplayMode newMode = _determineMode(data);
+    if (newMode != _currentMode)
+        _handleModeChange(newMode);
+
+    // Brightness
+    bool isNight = data.low_beam_on || (data.raw_dimming_level != 0);
+    int base = isNight ? _nightBrightness : _dayBrightness;
+    int target = static_cast<int>(base * (data.dimming_level / 100.0f));
+    if ((isNight != _lastNightState || target != _brightness) && _brightness != 0)
     {
-        drawMenu();
+        _lastNightState = isNight;
+        _brightness = target;
+        ledcWrite(PWM_CHANNEL, _brightness);
+    }
+
+    if (_menuActive)
+    {
+        if (lv_scr_act() != _scrMenu)
+            lv_scr_load_anim(_scrMenu, LV_SCR_LOAD_ANIM_NONE, 0, 0, false);
+        _updateMenu();
     }
     else
     {
-        // Handle different display modes
-        switch (currentDisplayMode)
+        switch (_currentMode)
         {
         case DisplayMode::OFF:
-            // Screen off: turn off backlight
-            if (brightness != 0)
-            {
+            if (_brightness != 0)
                 backlightOff();
-            }
             break;
-
         case DisplayMode::LIMITED:
-            // Limited mode: show time, door status, and odometer only
-            if (brightness == 0)
-            {
+            if (_brightness == 0)
                 backlightOn();
-            }
-            drawLimitedDisplay(data);
+            if (lv_scr_act() != _scrLimited)
+                lv_scr_load_anim(_scrLimited, LV_SCR_LOAD_ANIM_NONE, 0, 0, false);
+            _updateLimited(data);
             break;
-
         case DisplayMode::FULL:
-            // Full functionality when ignition is on
-            if (brightness == 0)
-            {
+            if (_brightness == 0)
                 backlightOn();
-            }
-            drawTime();
-            // Only show car visualization if any door is open
-            drawWarnings(data);
-            bool anyDoorOpen = data.door_driver || data.door_passenger || data.door_rear_left ||
-                               data.door_rear_right || data.door_hood || data.door_trunk;
-
-            if (anyDoorOpen)
-            {
-                // Only clear center area when transitioning from center data to car visualization
-                if (!last_car_visualization_shown)
-                {
-                    tft.fillRect(0, 71, 320, 313, COLOR_BG);
-                    last_car_visualization_shown = true;
-                }
-                drawCarVisualization(data);
-            }
-            else
-            {
-                // Clear car visualization area if it was shown last frame
-                if (last_car_visualization_shown)
-                {
-                    tft.fillRect(0, 71, 320, 313, COLOR_BG);
-                    last_car_visualization_shown = false;
-                    // Force redraw of center data
-                    last_center_mode = -1;
-                    // Reset door tracking so next door open is detected as a change
-                    last_door_driver = false;
-                    last_door_passenger = false;
-                    last_door_rear_left = false;
-                    last_door_rear_right = false;
-                    last_door_hood = false;
-                    last_door_trunk = false;
-                }
-                drawCenterData(data);
-            }
-            drawOutsideTemp(data);
-            drawBluetoothIcon();
-            drawCruiseControl(data);
-            drawTripOdometer(data);
+            if (lv_scr_act() != _scrFull)
+                lv_scr_load_anim(_scrFull, LV_SCR_LOAD_ANIM_NONE, 0, 0, false);
+            _updateFull(data);
             break;
         }
     }
+    lv_timer_handler();
 }
 
-void DisplayManager::drawStaticElements()
+// ============================================================
+//  _updateFull
+// ============================================================
+void DisplayManager::_updateFull(VehicleData &data)
 {
-    // Display is 320x480 in portrait mode
-
-    // Draw horizontal divider lines with padding
-    tft.drawFastHLine(10, 70, 300, COLOR_DIVIDER);  // Below time
-    tft.drawFastHLine(10, 385, 300, COLOR_DIVIDER); // Above bottom info
-    tft.drawFastHLine(10, 435, 300, COLOR_DIVIDER); // Between outside temp and bottom row
+    _updateTime(_lblTime);
+    _updateWarnings(data);
+    _updateCenterData(data);
+    _updateOutsideTemp(data);
+    _updateBTIcon();
+    _updateCruiseOdo(data);
+    _updateTripOdo(data);
 }
 
-void DisplayManager::drawWarnings(VehicleData &data)
+// ============================================================
+//  _updateTime
+// ============================================================
+void DisplayManager::_updateTime(lv_obj_t *lblTime)
 {
-    // Display warnings at the very top of the screen
-    // Icons are 32x32, positioned to not overlap door warning at (268, 12)
-    int warningY = 12;  // Top position (moved down 10px)
-    int warningX = 110; // Starting X position (moved to middle)
-    int spacing = 40;   // Space between 32x32 icons (32 + 8px gap)
+    int64_t ms = _clockMs();
+    int secs = (int)(ms / 1000);
+    int hours = (secs / 3600) % 24;
+    int minutes = (secs / 60) % 60;
 
-    // Oil pressure warning (Dynamische_Oeldruckwarnung)
-    if (data.warning_oil_pressure != last_warning_oil_pressure)
+    if (hours != _lastHours || minutes != _lastMinutes)
     {
-        tft.fillRect(warningX, warningY, 34, 40, COLOR_BG);
-        if (data.warning_oil_pressure)
-        {
-            tft.setTextColor(COLOR_WARNING, COLOR_BG);
-            tft.setFreeFont(ICONS18FONT);
-            tft.setCursor(warningX, warningY + 30); // Adjust Y for baseline
-            tft.printf("\u0026");                   // Oil pressure icon
-        }
-        last_warning_oil_pressure = data.warning_oil_pressure;
-    }
-
-    // Coolant warning (Kuehlmittelmangel)
-    if (data.warning_coolant != last_warning_coolant)
-    {
-        tft.fillRect(warningX + spacing, warningY, 34, 40, COLOR_BG);
-        if (data.warning_coolant)
-        {
-            tft.setTextColor(COLOR_WARNING, COLOR_BG);
-            tft.setFreeFont(ICONS18FONT);
-            tft.setCursor(warningX + spacing, warningY + 30); // Adjust Y for baseline
-            tft.printf("\u0022");                             // Coolant icon
-        }
-        last_warning_coolant = data.warning_coolant;
-    }
-
-    // Low washer fluid warning (WaschWasser)
-    if (data.warning_washer_fluid != last_warning_washer_fluid)
-    {
-        tft.fillRect(warningX + spacing * 2, warningY, 34, 40, COLOR_BG);
-        if (data.warning_washer_fluid)
-        {
-            tft.setTextColor(COLOR_CAUTION, COLOR_BG);
-            tft.setFreeFont(ICONS18FONT);
-            tft.setCursor(warningX + spacing * 2, warningY + 30); // Adjust Y for baseline
-            tft.printf("\u002E");                                 // Washer fluid warning
-        }
-        last_warning_washer_fluid = data.warning_washer_fluid;
-    }
-
-    // Low fuel warning (Tankwarnung)
-    if (data.warning_low_fuel != last_warning_low_fuel)
-    {
-        tft.fillRect(warningX + spacing * 3, warningY - 10, 36, 40, COLOR_BG);
-        if (data.warning_low_fuel)
-        {
-            tft.setTextColor(COLOR_CAUTION, COLOR_BG);
-            tft.setFreeFont(ICONS18FONT);
-            tft.setCursor(warningX + spacing * 3, warningY + 26); // Adjust Y for baseline
-            tft.printf("\u0021");                                 // Gas pump icon
-        }
-        last_warning_low_fuel = data.warning_low_fuel;
-    }
-
-    // Low beam info (Abblendlicht)
-    if (data.low_beam_on != last_low_beam_on)
-    {
-        tft.fillRect(warningX + spacing * 4, warningY, 34, 38, COLOR_BG);
-        if (data.low_beam_on)
-        {
-            tft.setTextColor(COLOR_INFO, COLOR_BG);
-            tft.setFreeFont(ICONS18FONT);
-            tft.setCursor(warningX + spacing * 4, warningY + 30); // Adjust Y for baseline
-            tft.printf("\u002D");                                 // Low beam icon
-            tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-        }
-        last_low_beam_on = data.low_beam_on;
-    }
-    tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-}
-
-void DisplayManager::drawTime()
-{
-    // Top left: Current time (HH:MM)
-    // Using millis() / 1000 for now - could get from CAN or RTC later
-    unsigned long seconds = (millis() + timeSetMillis) / 1000;
-    int hours = (seconds / 3600) % 24;
-    int minutes = (seconds / 60) % 60;
-
-    if (hours != last_hours || minutes != last_minutes)
-    {
-        tft.setFreeFont(&FreeSans18pt7b);
-        tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-        tft.setCursor(20, 45);
-
-        timePrint.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-        char timeStr[6];
-        sprintf(timeStr, "%02d:%02d", hours, minutes);
-        timePrint.print(timeStr);
-
-        last_hours = hours;
-        last_minutes = minutes;
+        char buf[6];
+        snprintf(buf, sizeof(buf), "%02d:%02d", hours, minutes);
+        lv_label_set_text(lblTime, buf);
+        _lastHours = hours;
+        _lastMinutes = minutes;
     }
 }
 
-DisplayManager::CenterPage DisplayManager::getCenterPage() const
+// ============================================================
+//  _updateWarnings
+// ============================================================
+void DisplayManager::_updateWarnings(VehicleData &data)
 {
-    // Reorder center pages here (the enum values stay stable)
+    auto setWarn = [](lv_obj_t *lbl, bool active, uint32_t col, const char *icon)
+    {
+        if (active)
+        {
+            lv_obj_set_style_text_color(lbl, lv_color_hex(col), LV_PART_MAIN);
+            lv_label_set_text(lbl, icon);
+            lv_obj_clear_flag(lbl, LV_OBJ_FLAG_HIDDEN);
+        }
+        else
+        {
+            lv_obj_add_flag(lbl, LV_OBJ_FLAG_HIDDEN);
+        }
+    };
+
+    if (data.warning_oil_pressure != _lastWarnOil)
+    {
+        setWarn(_lblWarnOil, data.warning_oil_pressure, COLOR_WARNING, "&");
+        _lastWarnOil = data.warning_oil_pressure;
+    }
+    if (data.warning_coolant != _lastWarnCoolant)
+    {
+        setWarn(_lblWarnCoolant, data.warning_coolant, COLOR_WARNING, "\"");
+        _lastWarnCoolant = data.warning_coolant;
+    }
+    if (data.warning_washer_fluid != _lastWarnWasher)
+    {
+        setWarn(_lblWarnWasher, data.warning_washer_fluid, COLOR_CAUTION, ".");
+        _lastWarnWasher = data.warning_washer_fluid;
+    }
+    if (data.warning_low_fuel != _lastWarnLowFuel)
+    {
+        setWarn(_lblWarnFuel, data.warning_low_fuel, COLOR_CAUTION, "!");
+        _lastWarnLowFuel = data.warning_low_fuel;
+    }
+}
+
+// ============================================================
+//  Centre layout helper (file-scope)
+// ============================================================
+enum class CenterLayout
+{
+    BigValue,
+    DualRow
+};
+
+static void applyCenterLayout(
+    lv_obj_t *cv, lv_obj_t *cu, lv_obj_t *cf, lv_obj_t *cfi,
+    lv_obj_t *i1, lv_obj_t *i2, lv_obj_t *v1, lv_obj_t *v2, lv_obj_t *ur,
+    CenterLayout layout)
+{
+    if (layout == CenterLayout::BigValue)
+    {
+        lv_obj_clear_flag(cv, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(cu, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(i1, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(i2, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(v1, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(v2, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(ur, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(cf, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(cfi, LV_OBJ_FLAG_HIDDEN);
+    }
+    else
+    {
+        lv_obj_add_flag(cv, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(cu, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(cf, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(cfi, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(i1, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(i2, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(v1, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(v2, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(ur, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+// ============================================================
+//  _updateCenterData
+// ============================================================
+void DisplayManager::_updateCenterData(VehicleData &data)
+{
+    CenterPage mode = _getCenterPage();
+    bool modeChanged = ((int)mode != _lastCenterMode);
+    bool tripChanged = (_selectedTrip != _lastSelectedTrip);
+
+    if (modeChanged)
+    {
+        _lastCenterMode = (int)mode;
+        _lastCenterValue = -999;
+        _lastFuelLevel = -999;
+        _lastAverageSpeed = -999;
+        _lastTimeDriven = 0xFFFFFFFF;
+        _lastCoolantTemp = -999;
+        _lastOilTemp = -999;
+        _lastInstantConsumption = -999;
+        _lastAvgConsumption = -999;
+    }
+    if (tripChanged)
+        _lastSelectedTrip = _selectedTrip;
+
+    const TripData &trip = (_selectedTrip == 1) ? data.trip1 : data.trip2;
+
+    // Trip indicator visibility
+    bool showTrip = (mode == CenterPage::Consumption || mode == CenterPage::AvgSpeedAndTime);
+    if (showTrip)
+    {
+        char buf[2];
+        snprintf(buf, sizeof(buf), "%d", _selectedTrip);
+        lv_label_set_text(_lblTripIndicator, buf);
+        lv_obj_clear_flag(_lblTripIndicator, LV_OBJ_FLAG_HIDDEN);
+    }
+    else
+    {
+        lv_obj_add_flag(_lblTripIndicator, LV_OBJ_FLAG_HIDDEN);
+    }
+
+    switch (mode)
+    {
+    // ---- Speed ----
+    case CenterPage::Speed:
+    {
+        if (modeChanged)
+        {
+            applyCenterLayout(_lblCenterValue, _lblCenterUnit, _lblCenterFuel, _lblCenterFuelIcon,
+                              _lblIcon1, _lblIcon2, _lblVal1, _lblVal2, _lblUnitRow,
+                              CenterLayout::BigValue);
+            lv_label_set_text(_lblPageTitle, "Geschwindigkeit");
+            lv_label_set_text(_lblCenterUnit, "km/h");
+        }
+        float v = data.displayed_speed;
+        if (modeChanged || fabsf(v - _lastCenterValue) > 0.5f)
+        {
+            char buf[8];
+            snprintf(buf, sizeof(buf), "%.0f", v);
+            lv_label_set_text(_lblCenterValue, buf);
+            _lastCenterValue = v;
+        }
+        break;
+    }
+
+    // ---- Distance to Empty ----
+    case CenterPage::DistanceToEmpty:
+    {
+        if (modeChanged)
+        {
+            applyCenterLayout(_lblCenterValue, _lblCenterUnit, _lblCenterFuel, _lblCenterFuelIcon,
+                              _lblIcon1, _lblIcon2, _lblVal1, _lblVal2, _lblUnitRow,
+                              CenterLayout::BigValue);
+            lv_label_set_text(_lblPageTitle, "Reichweite");
+            lv_label_set_text(_lblCenterUnit, "km");
+            lv_obj_clear_flag(_lblCenterFuel, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_clear_flag(_lblCenterFuelIcon, LV_OBJ_FLAG_HIDDEN);
+        }
+        unsigned long now = millis();
+        bool valChanged = fabsf(data.distance_to_empty - _lastCenterValue) > 0.5f;
+        if (!modeChanged && (now - _lastDteUpdate < 30000UL))
+            valChanged = false;
+        if (valChanged || modeChanged)
+        {
+            _lastDteUpdate = now;
+            char buf[8];
+            snprintf(buf, sizeof(buf), "%.0f", data.distance_to_empty);
+            lv_label_set_text(_lblCenterValue, buf);
+            _lastCenterValue = data.distance_to_empty;
+        }
+        if (modeChanged || fabsf(data.fuel_level - _lastFuelLevel) > 0.5f)
+        {
+            char buf[20];
+            snprintf(buf, sizeof(buf), "%.1f l", data.fuel_level);
+            lv_label_set_text(_lblCenterFuel, buf);
+            _lastFuelLevel = data.fuel_level;
+        }
+        break;
+    }
+
+    // ---- Consumption ----
+    case CenterPage::Consumption:
+    {
+        if (modeChanged || tripChanged)
+        {
+            applyCenterLayout(_lblCenterValue, _lblCenterUnit, _lblCenterFuel, _lblCenterFuelIcon,
+                              _lblIcon1, _lblIcon2, _lblVal1, _lblVal2, _lblUnitRow,
+                              CenterLayout::DualRow);
+            lv_label_set_text(_lblPageTitle, "Verbrauch");
+            lv_label_set_text(_lblIcon1, ")"); // average icon
+            lv_label_set_text(_lblIcon2, "$"); // clock icon
+        }
+        bool avgChg = fabsf(trip.average_consumption - _lastAvgConsumption) > 0.1f;
+        bool instChg = fabsf(data.instant_consumption - _lastInstantConsumption) > 0.1f;
+
+        if (modeChanged || tripChanged || avgChg)
+        {
+            char buf[16];
+            if (trip.average_consumption < 0.1f)
+                snprintf(buf, sizeof(buf), "--");
+            else
+                snprintf(buf, sizeof(buf), "%.1f", trip.average_consumption);
+            lv_label_set_text(_lblVal1, buf);
+            _lastAvgConsumption = trip.average_consumption;
+        }
+        if (modeChanged || tripChanged || instChg)
+        {
+            float d = data.instant_consumption;
+            if (d < 0)
+                d = -d;
+            char buf[16];
+            if (d < 0.1f)
+                snprintf(buf, sizeof(buf), "--");
+            else
+                snprintf(buf, sizeof(buf), "%.1f", d);
+            lv_label_set_text(_lblVal2, buf);
+            lv_label_set_text(_lblUnitRow, (data.instant_consumption < 0) ? "l/h" : "l/100km");
+            _lastInstantConsumption = data.instant_consumption;
+        }
+        break;
+    }
+
+    // ---- Temperatures ----
+    case CenterPage::Temperatures:
+    {
+        if (modeChanged)
+        {
+            applyCenterLayout(_lblCenterValue, _lblCenterUnit, _lblCenterFuel, _lblCenterFuelIcon,
+                              _lblIcon1, _lblIcon2, _lblVal1, _lblVal2, _lblUnitRow,
+                              CenterLayout::DualRow);
+            lv_label_set_text(_lblPageTitle, "Temperaturen");
+            lv_label_set_text(_lblIcon1, "+"); // coolant icon
+            lv_label_set_text(_lblIcon2, "&"); // oil icon
+            lv_obj_add_flag(_lblUnitRow, LV_OBJ_FLAG_HIDDEN);
+        }
+        if (modeChanged || fabsf(data.coolant_temp - _lastCoolantTemp) > 0.5f)
+        {
+            char buf[16];
+            if (data.coolant_temp < -20.0f)
+                snprintf(buf, sizeof(buf), "--");
+            else
+                snprintf(buf, sizeof(buf), "%.0f\xc2\xb0\x43", data.coolant_temp);
+            lv_label_set_text(_lblVal1, buf);
+            _lastCoolantTemp = data.coolant_temp;
+        }
+        if (modeChanged || fabsf(data.oil_temp - _lastOilTemp) > 0.5f)
+        {
+            char buf[16];
+            if (data.oil_temp < -20.0f)
+                snprintf(buf, sizeof(buf), "--");
+            else
+                snprintf(buf, sizeof(buf), "%.0f\xc2\xb0\x43", data.oil_temp);
+            lv_label_set_text(_lblVal2, buf);
+            _lastOilTemp = data.oil_temp;
+        }
+        break;
+    }
+
+    // ---- Avg Speed & Time ----
+    case CenterPage::AvgSpeedAndTime:
+    {
+        if (modeChanged || tripChanged)
+        {
+            applyCenterLayout(_lblCenterValue, _lblCenterUnit, _lblCenterFuel, _lblCenterFuelIcon,
+                              _lblIcon1, _lblIcon2, _lblVal1, _lblVal2, _lblUnitRow,
+                              CenterLayout::DualRow);
+            lv_label_set_text(_lblPageTitle, "Übersicht");
+            lv_label_set_text(_lblIcon1, ")");
+            lv_label_set_text(_lblIcon2, "$");
+            lv_obj_add_flag(_lblUnitRow, LV_OBJ_FLAG_HIDDEN);
+        }
+        unsigned long now = millis();
+        bool avgChg = fabsf(trip.average_speed - _lastAverageSpeed) > 0.5f;
+        if (!modeChanged && !tripChanged && (now - _lastAvgSpeedUpdate < 10000UL))
+            avgChg = false;
+        if (avgChg || modeChanged || tripChanged)
+        {
+            _lastAvgSpeedUpdate = now;
+            char buf[20];
+            snprintf(buf, sizeof(buf), "%.0f km/h", trip.average_speed);
+            lv_label_set_text(_lblVal1, buf);
+            _lastAverageSpeed = trip.average_speed;
+        }
+        if (modeChanged || tripChanged || trip.time_driven != _lastTimeDriven)
+        {
+            uint32_t h = trip.time_driven / 3600;
+            uint32_t m = (trip.time_driven % 3600) / 60;
+            char buf[16];
+            snprintf(buf, sizeof(buf), "%u:%02u h", h, m);
+            lv_label_set_text(_lblVal2, buf);
+            _lastTimeDriven = trip.time_driven;
+        }
+        break;
+    }
+    } // switch
+}
+
+// ============================================================
+//  _updateOutsideTemp
+// ============================================================
+void DisplayManager::_updateOutsideTemp(VehicleData &data)
+{
+    if (fabsf(data.outside_temp - _lastOutsideTemp) < 0.5f)
+        return;
+    _lastOutsideTemp = data.outside_temp;
+
+    bool snow = (data.outside_temp <= 4.0f);
+    if (snow)
+        lv_obj_clear_flag(_lblSnowIcon, LV_OBJ_FLAG_HIDDEN);
+    else
+        lv_obj_add_flag(_lblSnowIcon, LV_OBJ_FLAG_HIDDEN);
+
+    lv_obj_set_x(_lblOutsideTemp, snow ? 130 : 110);
+
+    char buf[16];
+    if (data.outside_temp > 50.0f)
+        snprintf(buf, sizeof(buf), "--");
+    else
+        snprintf(buf, sizeof(buf), "%.1f\xc2\xb0\x43", data.outside_temp);
+    lv_label_set_text(_lblOutsideTemp, buf);
+}
+
+// ============================================================
+//  _updateBTIcon
+// ============================================================
+void DisplayManager::_updateBTIcon()
+{
+    if (_bleConnected == _lastBleConnected)
+        return;
+    _lastBleConnected = _bleConnected;
+    if (_bleConnected)
+        lv_obj_clear_flag(_lblBTIcon, LV_OBJ_FLAG_HIDDEN);
+    else
+        lv_obj_add_flag(_lblBTIcon, LV_OBJ_FLAG_HIDDEN);
+}
+
+// ============================================================
+//  _updateCruiseOdo
+// ============================================================
+void DisplayManager::_updateCruiseOdo(VehicleData &data)
+{
+    float cruise = data.cruise_set_speed;
+    bool cruiseActive = (cruise > 0.5f) && (data.cruise_control_status != 0);
+    bool showOdo = !cruiseActive;
+
+    bool needsRedraw = showOdo
+                           ? (!_lastCruiseSlotOdo || data.odometer != _lastOdometer)
+                           : (_lastCruiseSlotOdo || cruise != _lastCruiseSpeed);
+    if (!needsRedraw)
+        return;
+
+    _lastCruiseSlotOdo = showOdo;
+    _lastCruiseSpeed = cruise;
+    _lastOdometer = data.odometer;
+
+    char buf[24];
+    if (cruiseActive)
+    {
+        float mult = (data.speed > 5.0f) ? data.displayed_speed / data.speed : 1.075f;
+        snprintf(buf, sizeof(buf), "%.0f km/h", cruise * mult);
+        lv_obj_set_style_text_color(_lblCruiseOdo, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
+    }
+    else
+    {
+        if (data.odometer == 0)
+        {
+            snprintf(buf, sizeof(buf), "-- km");
+            lv_obj_set_style_text_color(_lblCruiseOdo, lv_color_hex(COLOR_TEXT_MUTED), LV_PART_MAIN);
+        }
+        else
+        {
+            snprintf(buf, sizeof(buf), "%lu km", (unsigned long)data.odometer);
+            lv_obj_set_style_text_color(_lblCruiseOdo, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
+        }
+    }
+    lv_label_set_text(_lblCruiseOdo, buf);
+}
+
+// ============================================================
+//  _updateTripOdo
+// ============================================================
+void DisplayManager::_updateTripOdo(VehicleData &data)
+{
+    if (fabsf(data.trip2.distance - _lastTripDistance) < 0.05f)
+        return;
+    _lastTripDistance = data.trip2.distance;
+    char buf[16];
+    snprintf(buf, sizeof(buf), "%.1f", data.trip2.distance);
+    lv_label_set_text(_lblTripOdo, buf);
+}
+
+// ============================================================
+//  _updateLimited
+// ============================================================
+void DisplayManager::_updateLimited(VehicleData &data)
+{
+    _updateTime(_lblLimTime);
+
+    if (data.odometer != _lastOdometer)
+    {
+        _lastOdometer = data.odometer;
+        char buf[20];
+        if (data.odometer == 0)
+        {
+            snprintf(buf, sizeof(buf), "-- km");
+            lv_obj_set_style_text_color(_lblLimOdo, lv_color_hex(COLOR_TEXT_MUTED), LV_PART_MAIN);
+        }
+        else
+        {
+            snprintf(buf, sizeof(buf), "%lu km", (unsigned long)data.odometer);
+            lv_obj_set_style_text_color(_lblLimOdo, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
+        }
+        lv_label_set_text(_lblLimOdo, buf);
+    }
+
+    if (fabsf(data.trip2.distance - _lastTripDistance) >= 0.05f)
+    {
+        _lastTripDistance = data.trip2.distance;
+        char buf[16];
+        snprintf(buf, sizeof(buf), "%.1f km", data.trip2.distance);
+        lv_label_set_text(_lblLimTrip, buf);
+    }
+}
+
+// ============================================================
+//  _updateMenu
+// ============================================================
+void DisplayManager::_updateMenu()
+{
+    for (int i = 0; i < NUM_MENU_ITEMS; i++)
+    {
+        bool sel = (i == _menuSelection);
+        lv_obj_set_style_bg_color(_menuRowBg[i],
+                                  lv_color_hex(sel ? COLOR_HIGHLIGHT_BG : COLOR_BG), LV_PART_MAIN);
+        uint32_t vc = (_adjustingValue && sel) ? COLOR_CAUTION : COLOR_TEXT_PRIMARY;
+        lv_obj_set_style_text_color(_lblMenuVal[i], lv_color_hex(vc), LV_PART_MAIN);
+
+        char buf[16];
+        if (i == 0)
+            snprintf(buf, sizeof(buf), "%3d%%", getDayBrightness());
+        else if (i == 1)
+            snprintf(buf, sizeof(buf), "%3d%%", getNightBrightness());
+        else
+        {
+            int64_t ms = _clockMs();
+            int h = _adjustingValue ? _tempHours : (int)((ms / 3600000LL) % 24);
+            int m = _adjustingValue ? _tempMinutes : (int)((ms / 60000LL) % 60);
+            snprintf(buf, sizeof(buf), "%02d:%02d", h, m);
+        }
+        lv_label_set_text(_lblMenuVal[i], buf);
+    }
+
+    if (_menuSelection == 2 && _adjustingValue)
+    {
+        int rowY = 110 + 2 * (72 + 10);
+        int fieldX = (_adjustingTimeField == 0) ? 222 : 256;
+        lv_obj_set_pos(_menuUnderline, fieldX, rowY + 71);
+        lv_obj_clear_flag(_menuUnderline, LV_OBJ_FLAG_HIDDEN);
+    }
+    else
+    {
+        lv_obj_add_flag(_menuUnderline, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+// ============================================================
+//  Mode management
+// ============================================================
+DisplayManager::DisplayMode DisplayManager::_determineMode(VehicleData &data)
+{
+    if (_debugMode)
+        return DisplayMode::FULL;
+    unsigned long dt = millis() - data.last_can_message_time;
+    bool canActive = (dt < CAN_TIMEOUT_MS);
+    if (!canActive)
+        return DisplayMode::OFF;
+    if (!data.ignition_on)
+        return DisplayMode::LIMITED;
+    return DisplayMode::FULL;
+}
+
+void DisplayManager::_handleModeChange(DisplayMode newMode)
+{
+    Serial.printf("Display mode: %d → %d\n", (int)_currentMode, (int)newMode);
+    _currentMode = newMode;
+    if (newMode != DisplayMode::OFF)
+        _resetDirtyState();
+}
+
+void DisplayManager::_resetDirtyState(bool /*forDoors*/)
+{
+    _lastHours = -1;
+    _lastMinutes = -1;
+    _lastCenterMode = -1;
+    _lastCenterValue = -999;
+    _lastTripDistance = -999;
+    _lastCruiseSpeed = -999;
+    _lastOdometer = 0xFFFFFFFFUL;
+    _lastCruiseSlotOdo = false;
+    _lastOutsideTemp = -999;
+    _lastFuelLevel = -999;
+    _lastAverageSpeed = -999;
+    _lastTimeDriven = 0;
+    _lastCoolantTemp = -999;
+    _lastOilTemp = -999;
+    _lastInstantConsumption = -999;
+    _lastAvgConsumption = -999;
+    _lastBleConnected = !_bleConnected;
+    _lastWarnLowFuel = !_lastWarnLowFuel;
+    _lastWarnOil = !_lastWarnOil;
+    _lastWarnCoolant = !_lastWarnCoolant;
+    _lastWarnWasher = !_lastWarnWasher;
+    _lastSelectedTrip = 255;
+}
+
+// ============================================================
+//  Center page cycling
+// ============================================================
+DisplayManager::CenterPage DisplayManager::_getCenterPage() const
+{
     static constexpr CenterPage kOrder[NUM_CENTER_PAGES] = {
         CenterPage::Speed,
         CenterPage::Consumption,
@@ -456,1446 +1005,229 @@ DisplayManager::CenterPage DisplayManager::getCenterPage() const
         CenterPage::Temperatures,
         CenterPage::AvgSpeedAndTime,
     };
-    return kOrder[centerPageIndex % NUM_CENTER_PAGES];
-}
-
-void DisplayManager::drawCenterData(VehicleData &data)
-{
-    // Center: Large data readout (cycles with MENU UP/DOWN)
-    float value = 0;
-    const char *label = "";
-    const char *unit = "";
-    CenterPage mode = getCenterPage();
-
-    switch (mode)
-    {
-    case CenterPage::Speed:
-        value = data.displayed_speed;
-        label = "Geschwindigkeit";
-        unit = "km/h";
-        break;
-    case CenterPage::Consumption:
-        break;
-    case CenterPage::DistanceToEmpty:
-        value = data.distance_to_empty;
-        label = "Reichweite";
-        unit = "km";
-        break;
-    case CenterPage::Temperatures:
-        break;
-    case CenterPage::AvgSpeedAndTime:
-        break;
-    }
-
-    // Special handling for Consumption
-    if (mode == CenterPage::Consumption)
-    {
-        // Get current trip data based on selection
-        const TripData &currentTrip = (selectedTripForDisplay == 1) ? data.trip1 : data.trip2;
-
-        bool modeChanged = ((int)mode != last_center_mode);
-        bool tripChanged = (selectedTripForDisplay != last_selected_trip);
-        bool instantChanged = abs(data.instant_consumption - last_instant_consumption) > 0.1;
-        bool avgChanged = abs(currentTrip.average_consumption - last_average_consumption) > 0.1;
-
-        // Determine which unit to display
-        bool isIdleMode = (data.instant_consumption < 0);
-        const char *unitText = isIdleMode ? "l/h" : "l/100km";
-
-        if (modeChanged || tripChanged || instantChanged || avgChanged)
-        {
-            if (modeChanged || tripChanged)
-            {
-                tft.fillRect(10, 75, 300, 310, COLOR_BG); // Clear entire center area
-
-                // Draw title with trip indicator
-                tft.setFreeFont(&__Roboto_Regular14pt8b);
-                tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-                tft.setTextDatum(TC_DATUM);            // Top-center alignment
-                tft.drawString("Verbrauch", 160, 110); // Centered at x=160 (half of 320)
-
-                // Draw small trip number indicator (top-left)
-                tft.setFreeFont(&__Roboto_Regular14pt8b);
-                tft.setTextColor(COLOR_TEXT_MUTED, COLOR_BG);
-                tft.setTextDatum(TL_DATUM);
-                char tripIndicator[2];
-                sprintf(tripIndicator, "%d", selectedTripForDisplay);
-                tft.drawString(tripIndicator, 40, 110);
-
-                tft.setTextDatum(TL_DATUM); // Reset to top-left
-            }
-
-            // Draw average consumption section (top half)
-            int avgY = 200;
-
-            // Always draw icon when mode changed
-            if (modeChanged || tripChanged)
-            {
-                tft.setFreeFont(ICONS24FONT);
-                tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-                tft.setCursor(70, avgY + 2);
-                tft.printf("\u0029"); // Average icon
-            }
-
-            // Draw average consumption value
-            if (modeChanged || tripChanged || avgChanged)
-            {
-                char avgStr[20];
-                tft.setFreeFont(FREESANS24FONT);
-
-                if (currentTrip.average_consumption < 0.1)
-                {
-                    sprintf(avgStr, "--");
-                }
-                else
-                {
-                    sprintf(avgStr, "%.1f", currentTrip.average_consumption);
-                }
-
-                tft.setCursor(130, avgY);
-                avgConsumptionPrint.print(avgStr);
-            }
-
-            // Draw instant consumption section (bottom half)
-            int instantY = 320;
-
-            // Always draw icon when mode changed
-            if (modeChanged || tripChanged)
-            {
-                tft.setFreeFont(ICONS24FONT);
-                tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-                tft.setCursor(70, instantY + 4);
-                tft.printf("\u0024"); // Clock icon
-            }
-
-            // Draw instant consumption value
-            if (modeChanged || tripChanged || instantChanged)
-            {
-                char instantStr[20];
-                tft.setFreeFont(FREESANS24FONT);
-
-                float displayValue = data.instant_consumption;
-                if (displayValue < 0)
-                    displayValue = -displayValue; // Show positive value
-
-                if (displayValue < 0.1)
-                {
-                    sprintf(instantStr, "--");
-                }
-                else
-                {
-                    sprintf(instantStr, "%.1f", displayValue);
-                }
-
-                tft.setCursor(130, instantY);
-                instantConsumptionPrint.print(instantStr);
-            }
-
-            // Draw unit label at the bottom in small font
-            if (modeChanged || tripChanged || instantChanged)
-            {
-                tft.setFreeFont(ROBOTO14FONT);
-                tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-                tft.setTextDatum(MC_DATUM); // Middle center alignment
-                tft.drawString(unitText, 160, 350);
-                tft.setTextDatum(TL_DATUM); // Reset to top left
-            }
-
-            // Update last values after drawing
-            last_instant_consumption = data.instant_consumption;
-            last_average_consumption = currentTrip.average_consumption;
-            last_selected_trip = selectedTripForDisplay;
-            last_center_mode = (int)mode;
-
-            // Reset text datum to default
-            tft.setTextDatum(TL_DATUM);
-        }
-
-        return; // Skip the standard drawing logic below
-    }
-
-    // Special handling for Temperatures
-    if (mode == CenterPage::Temperatures)
-    {
-        bool modeChanged = ((int)mode != last_center_mode);
-        bool coolantChanged = abs(data.coolant_temp - last_coolant_temp) > 0.5;
-        bool oilChanged = abs(data.oil_temp - last_oil_temp) > 0.5;
-
-        if (modeChanged || coolantChanged || oilChanged)
-        {
-            if (modeChanged)
-            {
-                tft.fillRect(10, 75, 300, 310, COLOR_BG); // Clear entire center area
-
-                // Draw title
-                tft.setFreeFont(&__Roboto_Regular14pt8b);
-                tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-                tft.setTextDatum(TC_DATUM);               // Top-center alignment
-                tft.drawString("Temperaturen", 160, 110); // Centered at x=160 (half of 320)
-                tft.setTextDatum(TL_DATUM);               // Reset to top-left
-            }
-
-            // Draw coolant temperature section (top half)
-            int coolantY = 200;
-
-            // Always draw icon when mode changed
-            if (modeChanged)
-            {
-                tft.setFreeFont(ICONS24FONT);
-                tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-                tft.setCursor(70, coolantY + 4);
-                tft.printf("\u002B"); // Coolant icon
-            }
-
-            // Draw coolant temperature value
-            if (modeChanged || coolantChanged)
-            {
-                char coolantStr[20];
-                tft.setFreeFont(FREESANS24FONT);
-
-                if (data.coolant_temp < -20.0)
-                {
-                    sprintf(coolantStr, "-- °C");
-                }
-                else
-                {
-                    sprintf(coolantStr, "%.0f °C", data.coolant_temp);
-                }
-
-                tft.setCursor(130, coolantY);
-                avgSpeedPrint.print(coolantStr);
-            }
-
-            // Draw oil temperature section (bottom half)
-            int oilY = 320;
-
-            // Always draw icon when mode changed
-            if (modeChanged)
-            {
-                tft.setFreeFont(ICONS24FONT);
-                tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-                tft.setCursor(70, oilY + 2);
-                tft.printf("\u0026"); // Oil pressure/oil icon
-            }
-
-            // Draw oil temperature value
-            if (modeChanged || oilChanged)
-            {
-                char oilStr[20];
-                tft.setFreeFont(FREESANS24FONT);
-
-                if (data.oil_temp < -20.0)
-                {
-                    sprintf(oilStr, "-- °C");
-                }
-                else
-                {
-                    sprintf(oilStr, "%.0f °C", data.oil_temp);
-                }
-
-                tft.setCursor(130, oilY);
-                timeDrivenPrint.print(oilStr);
-            }
-
-            // Update last values after drawing
-            last_coolant_temp = data.coolant_temp;
-            last_oil_temp = data.oil_temp;
-            last_center_mode = (int)mode;
-
-            // Reset text datum to default
-            tft.setTextDatum(TL_DATUM);
-        }
-
-        return; // Skip the standard drawing logic below
-    }
-
-    // Special handling for AvgSpeedAndTime
-    if (mode == CenterPage::AvgSpeedAndTime)
-    {
-        // Get current trip data based on selection
-        const TripData &currentTrip = (selectedTripForDisplay == 1) ? data.trip1 : data.trip2;
-
-        bool modeChanged = ((int)mode != last_center_mode);
-        bool tripChanged = (selectedTripForDisplay != last_selected_trip);
-        bool timeChanged = (currentTrip.time_driven != last_time_driven);
-
-        // For average speed, only update every 10 seconds
-        bool avgSpeedChanged = abs(currentTrip.average_speed - last_average_speed) > 0.5;
-        unsigned long currentTime = millis();
-        if (!modeChanged && !tripChanged && (currentTime - last_avg_speed_update < 10000))
-        {
-            avgSpeedChanged = false; // Suppress updates unless 10 seconds have passed
-        }
-        else if (avgSpeedChanged || modeChanged || tripChanged)
-        {
-            last_avg_speed_update = currentTime; // Reset timer when updating
-        }
-
-        if (modeChanged || tripChanged || avgSpeedChanged || timeChanged)
-        {
-            if (modeChanged || tripChanged)
-            {
-                tft.fillRect(10, 75, 300, 310, COLOR_BG); // Clear entire center area
-
-                // Draw title with trip indicator
-                tft.setFreeFont(&__Roboto_Regular14pt8b);
-                tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-                tft.setTextDatum(TC_DATUM);            // Top-center alignment
-                tft.drawString("Übersicht", 160, 110); // Centered at x=160 (half of 320)
-
-                // Draw small trip number indicator (top-left)
-                tft.setFreeFont(&__Roboto_Regular14pt8b);
-                tft.setTextColor(COLOR_TEXT_MUTED, COLOR_BG);
-                tft.setTextDatum(TL_DATUM);
-                char tripIndicator[2];
-                sprintf(tripIndicator, "%d", selectedTripForDisplay);
-                tft.drawString(tripIndicator, 40, 110);
-
-                tft.setTextDatum(TL_DATUM); // Reset to top-left
-
-                // Setup FlickerFreePrint for average speed
-                tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-                tft.setFreeFont(&FreeSans18pt7b);
-
-                // Setup FlickerFreePrint for time driven
-                tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-                tft.setFreeFont(&FreeSans18pt7b);
-            }
-
-            // Draw average speed section (top half)
-            int avgSpeedY = 200;
-
-            // Always draw icon when mode changed
-            if (modeChanged || tripChanged)
-            {
-                tft.setFreeFont(ICONS24FONT);
-                tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-                tft.setCursor(70, avgSpeedY + 4);
-                tft.printf("\u0029"); // Average icon
-            }
-
-            // Draw average speed value (always update if mode changed or value changed)
-            if (modeChanged || tripChanged || avgSpeedChanged)
-            {
-                char avgSpeedStr[20];
-                tft.setFreeFont(FREESANS24FONT);
-                sprintf(avgSpeedStr, "%.0f km/h", currentTrip.average_speed);
-                tft.setCursor(130, avgSpeedY);
-                avgSpeedPrint.print(avgSpeedStr);
-            }
-
-            // Draw time driven section (bottom half)
-            int timeY = 320;
-
-            // Always draw icon when mode changed
-            if (modeChanged || tripChanged)
-            {
-                tft.setFreeFont(ICONS24FONT);
-                tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-                tft.setCursor(70, timeY + 2);
-                tft.printf("\u0024"); // Time icon
-            }
-
-            // Draw time value (always update if mode changed or value changed)
-            if (modeChanged || tripChanged || timeChanged)
-            {
-                // Convert seconds to hours and minutes
-                uint32_t hours = currentTrip.time_driven / 3600;
-                uint32_t minutes = (currentTrip.time_driven % 3600) / 60;
-
-                char timeStr[20];
-                tft.setFreeFont(FREESANS24FONT);
-                sprintf(timeStr, "%u:%02u h", hours, minutes);
-                tft.setCursor(130, timeY);
-                timeDrivenPrint.print(timeStr);
-            }
-
-            // Update last values after drawing
-            last_average_speed = currentTrip.average_speed;
-            last_time_driven = currentTrip.time_driven;
-            last_selected_trip = selectedTripForDisplay;
-            last_center_mode = (int)mode;
-
-            // Reset text datum to default
-            tft.setTextDatum(TL_DATUM);
-        }
-
-        return; // Skip the standard drawing logic below
-    }
-
-    // Check if value changed significantly or mode changed
-    bool modeChanged = ((int)mode != last_center_mode);
-    bool valueChanged = abs(value - last_center_value) > 0.5; // Higher threshold to reduce flickering
-    bool fuelChanged = (mode == CenterPage::DistanceToEmpty) && (abs(data.fuel_level - last_fuel_level) > 0.5);
-
-    // For DTE (mode 3), only update every 30 seconds
-    if (mode == CenterPage::DistanceToEmpty)
-    {
-        unsigned long currentTime = millis();
-        if (last_dte_update == 0 || (currentTime - last_dte_update < 30000 && !modeChanged))
-        {
-            valueChanged = false; // Suppress updates unless 30 seconds have passed
-        }
-        else if (valueChanged || modeChanged)
-        {
-            last_dte_update = currentTime; // Reset timer when updating
-        }
-    }
-
-    if (modeChanged || valueChanged || fuelChanged)
-    {
-        // Only clear if mode changed (different label/unit)
-        if (modeChanged)
-        {
-            tft.fillRect(10, 75, 300, 310, COLOR_BG); // Clear entire center area with padding
-        }
-
-        // Draw label (small, top) - only if mode changed
-        if (modeChanged)
-        {
-            tft.setFreeFont(&__Roboto_Regular14pt8b);
-            tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-            tft.setTextDatum(TC_DATUM);      // Top-center alignment
-            tft.drawString(label, 160, 110); // Centered at x=160 (half of 320)
-        }
-
-        // Draw value (large, center) - using monospace font to avoid artifacts
-        // Switch to built-in font 8 (monospace) with large text size
-        tft.setFreeFont(NULL); // Use built-in font
-        tft.setTextFont(8);    // Font 8 - large and monospace
-        tft.setTextSize(1);
-        tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-        tft.setTextDatum(MC_DATUM); // Middle-center alignment
-
-        // Prepare value string with center padding to keep text centered and avoid artifacts
-        char tempStr[10];
-        char valueStr[10];
-        if (mode == CenterPage::Speed || mode == CenterPage::DistanceToEmpty)
-        {
-            // Speed, DTE - no decimals
-            sprintf(tempStr, "%.0f", value);
-            // Center in 5-character field
-            int len = strlen(tempStr);
-            int totalPad = 5 - len;
-            int leftPad = totalPad / 2;
-            int rightPad = totalPad - leftPad; // Give extra char to right when odd
-            sprintf(valueStr, "%*s%s%*s", leftPad, "", tempStr, rightPad, "");
-        }
-        else
-        {
-            // Consumption/temp - 1 decimal
-            sprintf(tempStr, "%.1f", value);
-            // Center in 6-character field
-            int len = strlen(tempStr);
-            int totalPad = 6 - len;
-            int leftPad = totalPad / 2;
-            int rightPad = totalPad - leftPad; // Give extra char to right when odd
-            sprintf(valueStr, "%*s%s%*s", leftPad, "", tempStr, rightPad, "");
-        }
-
-        // Draw centered value - monospace font with fixed width ensures clean overwriting
-        tft.drawString(valueStr, 160, 215); // Centered at x=160, y=215
-
-        tft.setTextSize(1);         // Reset to normal size
-        tft.setTextDatum(TL_DATUM); // Reset datum
-
-        // Draw unit (small, below value) - only if mode changed
-        if (modeChanged)
-        {
-            tft.setFreeFont(&FreeSans12pt7b);
-            tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-            tft.setTextDatum(TC_DATUM);     // Top-center alignment
-            tft.drawString(unit, 160, 300); // Centered
-        }
-
-        // For distance to empty, also show fuel level with icon
-        if (mode == CenterPage::DistanceToEmpty && (modeChanged || fuelChanged))
-        {
-            tft.fillRect(70, 345, 180, 40, COLOR_BG); // Clear fuel level area with more space
-
-            // Draw gas pump icon
-            int iconX = 100;
-            int iconY = 365;
-            tft.setFreeFont(ICONS18FONT);
-            tft.setCursor(iconX, iconY + 9); // Adjust Y for baseline
-            tft.printf("\u0021");            // Gas pump icon
-
-            // Draw fuel level text next to icon
-            tft.setFreeFont(&FreeSans12pt7b);
-            tft.setTextDatum(TL_DATUM);
-            char fuelStr[20];
-            sprintf(fuelStr, "%.1f l", data.fuel_level);
-            tft.drawString(fuelStr, iconX + 41, 350);
-
-            last_fuel_level = data.fuel_level;
-        }
-
-        // Reset text datum to default (top-left)
-        tft.setTextDatum(TL_DATUM);
-
-        last_center_value = value;
-        last_center_mode = (int)mode;
-    }
-}
-
-void DisplayManager::drawOutsideTemp(VehicleData &data)
-{
-    // Below center: Outside temperature
-    float outside_temp = data.outside_temp;
-
-    if (outside_temp != last_outside_temp)
-    {
-        // Clear entire area including icon space
-        tft.fillRect(90, 390, 170, 35, COLOR_BG);
-
-        // Check if we need to show snowflake icon (temp <= 4°C)
-        bool showSnowflake = (outside_temp <= 4.0);
-
-        if (showSnowflake)
-        {
-            // Render snowflake icon to the left of temperature
-            int iconX = 100;
-            int iconY = 394;
-
-            tft.setFreeFont(ICONS18FONT);
-            tft.setCursor(iconX, iconY + 30); // Adjust Y for baseline
-            tft.printf("\u002A");             // Snowflake icon
-        }
-
-        // Draw temperature text
-        tft.setFreeFont(ROBOTO16FONT);
-        tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-        tft.setTextDatum(TC_DATUM); // Top-center alignment
-
-        char tempStr[15];
-        // Display "--" if temperature is above 50°C (likely invalid reading)
-        if (outside_temp > 50.0)
-        {
-            sprintf(tempStr, "--");
-        }
-        else
-        {
-            sprintf(tempStr, "%.1f°C", outside_temp);
-        }
-        // Adjust position based on whether snowflake is shown
-        int textX = showSnowflake ? 175 : 160;
-        tft.drawString(tempStr, textX, 397);
-        tft.setTextDatum(TL_DATUM); // Reset to top-left
-
-        last_outside_temp = outside_temp;
-    }
-}
-
-void DisplayManager::drawBluetoothIcon()
-{
-    if (bleConnected == last_bleConnected)
-        return;
-
-    // Clear the BT icon area (left of temperature, same row)
-    tft.fillRect(0, 390, 85, 35, COLOR_BG);
-
-    if (bleConnected)
-    {
-        // Draw BT icon (codepoint 0x30 in Icons18 custom font)
-        tft.setFreeFont(ICONS18FONT);
-        tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-        tft.setCursor(12, 424); // Same baseline as snowflake icon
-        tft.printf("\u0030");   // Bluetooth icon
-    }
-
-    last_bleConnected = bleConnected;
-}
-
-void DisplayManager::setBleConnected(bool connected)
-{
-    bleConnected = connected;
-}
-
-void DisplayManager::drawCruiseControl(VehicleData &data)
-{
-    // Bottom left: Cruise control speed
-    float cruise_speed = data.cruise_set_speed;
-
-    // When cruise is disabled (0 km/h or status is off), show odometer instead.
-    bool cruiseActive = (cruise_speed > 0.5f) && (data.cruise_control_status != 0);
-    bool showOdometer = !cruiseActive;
-
-    bool needsRedraw = false;
-    if (showOdometer)
-    {
-        needsRedraw = (!last_cruise_slot_showing_odometer) || (data.odometer != last_odometer);
-    }
-    else
-    {
-        needsRedraw = (last_cruise_slot_showing_odometer) || (cruise_speed != last_cruise_speed);
-    }
-
-    if (needsRedraw)
-    {
-        const int slotX = 10;
-        const int slotY = 442;
-        const int slotW = 220;
-        const int slotH = 40;
-
-        int iconX = 20;
-        int iconY = 448; // Y position for 32x32 icon
-
-        // Only hard-clear the slot when switching between modes (prevents “black rectangle” artifacts)
-        if (showOdometer != last_cruise_slot_showing_odometer)
-        {
-            tft.fillRect(slotX, slotY, slotW, slotH, COLOR_BG);
-        }
-
-        if (cruiseActive)
-        {
-            // Draw cruise icon + set speed
-            tft.setFreeFont(ICONS18FONT);
-            tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-            tft.setCursor(iconX, iconY + 25); // Adjust Y for baseline
-            tft.printf("\u0020");             // Cruise control icon
-
-            tft.setFreeFont(ROBOTO16FONT);
-            tft.setCursor(iconX + 35, 467);
-            cruisePrint.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-
-            char cruiseStr[16];
-            // Calculate multiplier from displayed_speed / actual_speed ratio
-            float multiplier = 1.075; // Default fallback
-            if (data.speed > 5.0f)    // Only calculate if actual speed is meaningful
-            {
-                multiplier = data.displayed_speed / data.speed;
-            }
-            sprintf(cruiseStr, "%3.0f km/h", cruise_speed * multiplier); // Fixed width
-            cruisePrint.print(cruiseStr);
-        }
-        else
-        {
-            // Cruise off: show odometer (no icon), aligned similar to the clock
-            tft.setFreeFont(ROBOTO16FONT);
-            tft.setCursor(10, 467);
-
-            char odoStr[20];
-            if (data.odometer == 0)
-            {
-                // No odometer data received yet - show placeholder in grey
-                cruisePrint.setTextColor(COLOR_TEXT_MUTED, COLOR_BG);
-                sprintf(odoStr, "     -- km");
-            }
-            else
-            {
-                cruisePrint.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-                sprintf(odoStr, "%7lu km", (unsigned long)data.odometer);
-            }
-            cruisePrint.print(odoStr);
-        }
-
-        last_cruise_speed = cruise_speed;
-        last_odometer = data.odometer;
-        last_cruise_slot_showing_odometer = showOdometer;
-    }
-}
-
-void DisplayManager::drawTripOdometer(VehicleData &data)
-{
-    // Bottom right: Trip odometer (always shows Trip 2)
-    if (abs(data.trip2.distance - last_trip_distance) > 0.05)
-    {
-        tft.setFreeFont(ROBOTO16FONT);
-        tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-
-        char tripStr[20];
-        sprintf(tripStr, "%.1f", data.trip2.distance);
-
-        // Calculate cursor position based on trip distance length
-        // Base position for 4-digit values (1000.0-9999.9 km)
-        int cursorX = 210;
-
-        // Adjust position based on magnitude (shift right for smaller numbers)
-        if (data.trip2.distance < 10.0)
-        {
-            cursorX += 54; // 1 digit: "9.9 km"
-        }
-        else if (data.trip2.distance < 100.0)
-        {
-            cursorX += 36; // 2 digits: "99.9 km"
-        }
-        else if (data.trip2.distance < 1000.0)
-        {
-            cursorX += 18; // 3 digits: "999.9 km"
-        }
-        // else: 4+ digits stay at base position 210
-
-        // Only clear when cursor position changes (digit boundary crossed)
-        // This allows FlickerFreePrint to work normally within the same digit range
-        if (cursorX != last_trip_cursor_x)
-        {
-            tft.fillRect(215, 442, 95, 40, COLOR_BG);
-            last_trip_cursor_x = cursorX;
-        }
-
-        tft.setCursor(cursorX, 467);
-        tripPrint.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-        tripPrint.print(tripStr);
-
-        last_trip_distance = data.trip2.distance;
-    }
-}
-
-void DisplayManager::drawLimitedDisplay(VehicleData &data)
-{
-    // Limited display mode: show only time, door status, and odometer
-    // This is shown when CAN is awake but ignition is off (e.g., door opened)
-
-    // Draw time at top
-    drawTime();
-
-    // Draw car visualization with door overlays
-    drawCarVisualization(data);
-
-    if (data.odometer != last_odometer)
-    {
-        tft.setFreeFont(ROBOTO16FONT);
-        tft.setCursor(10, 467);
-        char odoStr[20];
-        if (data.odometer == 0)
-        {
-            // No odometer data received yet - show placeholder in grey
-            cruisePrint.setTextColor(COLOR_TEXT_MUTED, COLOR_BG);
-            sprintf(odoStr, "     -- km");
-        }
-        else
-        {
-            cruisePrint.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-            sprintf(odoStr, "%7lu km", (unsigned long)data.odometer);
-        }
-        cruisePrint.print(odoStr);
-
-        last_odometer = data.odometer;
-    }
-    drawTripOdometer(data);
-}
-
-void DisplayManager::drawCarVisualization(VehicleData &data)
-{
-    // Draw car with door overlays at center of screen
-    // Base car is 116x234px, positioned at center
-    // Position: (320-116)/2 = 102, (480-234)/2 = 123
-    const int carX = 102;
-    const int carY = 123;
-
-    // Check if any door state changed
-    bool needsRedraw = (data.door_driver != last_door_driver ||
-                        data.door_passenger != last_door_passenger ||
-                        data.door_rear_left != last_door_rear_left ||
-                        data.door_rear_right != last_door_rear_right ||
-                        data.door_hood != last_door_hood ||
-                        data.door_trunk != last_door_trunk);
-
-    if (needsRedraw)
-    {
-        const int carW = 116;
-        const int carH = 234;
-        if (last_door_driver || last_door_passenger || last_door_rear_left || last_door_rear_right || last_door_hood || last_door_trunk)
-        {
-            // If any door was previously open, clear with background color to remove old door images
-            tft.fillRect(carX, carY, carW, carH, COLOR_BG);
-        }
-
-        // Set PNG position for callback
-        png_xpos = carX;
-        png_ypos = carY;
-
-        tft.startWrite();
-
-        // Draw base car
-        int16_t rc = png.openFLASH((uint8_t *)base, sizeof(base), pngDraw);
-        if (rc == PNG_SUCCESS)
-        {
-            png.decode(NULL, 0);
-        }
-
-        // Overlay door images if doors are open
-        if (data.door_driver)
-        {
-            rc = png.openFLASH((uint8_t *)door_fl, sizeof(door_fl), pngDraw);
-            if (rc == PNG_SUCCESS)
-            {
-                png.decode(NULL, 0);
-            }
-        }
-
-        if (data.door_passenger)
-        {
-            rc = png.openFLASH((uint8_t *)door_fr, sizeof(door_fr), pngDraw);
-            if (rc == PNG_SUCCESS)
-            {
-                png.decode(NULL, 0);
-            }
-        }
-
-        if (data.door_rear_left)
-        {
-            rc = png.openFLASH((uint8_t *)door_rl, sizeof(door_rl), pngDraw);
-            if (rc == PNG_SUCCESS)
-            {
-                png.decode(NULL, 0);
-            }
-        }
-
-        if (data.door_rear_right)
-        {
-            rc = png.openFLASH((uint8_t *)door_rr, sizeof(door_rr), pngDraw);
-            if (rc == PNG_SUCCESS)
-            {
-                png.decode(NULL, 0);
-            }
-        }
-
-        if (data.door_hood)
-        {
-            rc = png.openFLASH((uint8_t *)hood, sizeof(hood), pngDraw);
-            if (rc == PNG_SUCCESS)
-            {
-                png.decode(NULL, 0);
-            }
-        }
-
-        if (data.door_trunk)
-        {
-            rc = png.openFLASH((uint8_t *)trunk, sizeof(trunk), pngDraw);
-            if (rc == PNG_SUCCESS)
-            {
-                png.decode(NULL, 0);
-            }
-        }
-
-        tft.endWrite();
-
-        // Update last values
-        last_door_driver = data.door_driver;
-        last_door_passenger = data.door_passenger;
-        last_door_rear_left = data.door_rear_left;
-        last_door_rear_right = data.door_rear_right;
-        last_door_hood = data.door_hood;
-        last_door_trunk = data.door_trunk;
-    }
+    return kOrder[_centerPageIdx % NUM_CENTER_PAGES];
 }
 
 void DisplayManager::cycleCenterDataUp()
 {
-    centerPageIndex = (centerPageIndex + 1) % NUM_CENTER_PAGES;
-    last_center_mode = -1; // Force mode change detection
-
-    Serial.printf("Center page index: %u\n", centerPageIndex);
+    _centerPageIdx = (_centerPageIdx + 1) % NUM_CENTER_PAGES;
+    _lastCenterMode = -1;
+    Serial.printf("Center page → %u\n", _centerPageIdx);
 }
 
 void DisplayManager::cycleCenterDataDown()
 {
-    centerPageIndex = (centerPageIndex + NUM_CENTER_PAGES - 1) % NUM_CENTER_PAGES;
-    last_center_mode = -1; // Force mode change detection
-
-    Serial.printf("Center page index: %u\n", centerPageIndex);
+    _centerPageIdx = (_centerPageIdx + NUM_CENTER_PAGES - 1) % NUM_CENTER_PAGES;
+    _lastCenterMode = -1;
+    Serial.printf("Center page → %u\n", _centerPageIdx);
 }
 
 void DisplayManager::cycleTripDisplay()
 {
-    // Toggle between Trip 1 and Trip 2
-    selectedTripForDisplay = (selectedTripForDisplay == 1) ? 2 : 1;
-    last_center_mode = -1; // Force redraw of center display
-
-    Serial.printf("Cycle trip display → Trip %d\n", selectedTripForDisplay);
+    _selectedTrip = (_selectedTrip == 1) ? 2 : 1;
+    _lastCenterMode = -1;
+    Serial.printf("Trip display → Trip %d\n", _selectedTrip);
 }
 
-DisplayManager::DisplayMode DisplayManager::determineDisplayMode(VehicleData &data)
+// ============================================================
+//  Backlight
+// ============================================================
+void DisplayManager::_applyBrightness(int val)
 {
-    // Debug mode: always use FULL mode
-    if (debugMode)
-    {
-        return DisplayMode::FULL;
-    }
-
-    // Check if CAN bus is active (received a message recently)
-    unsigned long timeSinceLastMessage = millis() - data.last_can_message_time;
-    bool canActive = timeSinceLastMessage < CAN_TIMEOUT_MS;
-
-    // Determine display mode based on CAN activity and ignition state
-    if (!canActive)
-    {
-        // CAN bus asleep - screen off
-        return DisplayMode::OFF;
-    }
-    else if (!data.ignition_on)
-    {
-        // CAN awake but ignition off - limited display
-        return DisplayMode::LIMITED;
-    }
-    else
-    {
-        // Ignition on - full display
-        return DisplayMode::FULL;
-    }
+    _brightness = val;
+    ledcWrite(PWM_CHANNEL, _brightness);
 }
 
-void DisplayManager::updateDisplayMode(VehicleData &data)
+void DisplayManager::backlightOn()
 {
-    DisplayMode newMode = determineDisplayMode(data);
-
-    // If mode changed, clear screen and update
-    if (newMode != currentDisplayMode)
-    {
-        Serial.printf("Display mode changed: %d -> %d\n", (int)currentDisplayMode, (int)newMode);
-        currentDisplayMode = newMode;
-
-        // Clear screen on mode change
-        if (currentDisplayMode != DisplayMode::OFF)
-        {
-            clearScreen();
-            drawStaticElements();
-
-            // Reset all last values to force redraw
-            last_center_value = -999;
-            last_center_mode = -1;
-            last_trip_distance = -999;
-            last_trip_cursor_x = -1;
-            last_cruise_speed = -999;
-            last_odometer = 0xFFFFFFFFUL;
-            last_cruise_slot_showing_odometer = false;
-            last_outside_temp = -999;
-            last_fuel_level = -999;
-            last_hours = -1;
-            last_minutes = -1;
-            last_door_open = false;
-            last_average_speed = -999;
-            last_time_driven = 0;
-            last_coolant_temp = -999;
-            last_oil_temp = -999;
-            last_instant_consumption = -999;
-            last_average_consumption = -999;
-            last_bleConnected = !bleConnected; // Force BT icon redraw
-
-            // Reset door tracking to force car visualization redraw
-            last_door_driver = !data.door_driver;
-            last_door_passenger = !data.door_passenger;
-            last_door_rear_left = !data.door_rear_left;
-            last_door_rear_right = !data.door_rear_right;
-            last_door_hood = !data.door_hood;
-            last_door_trunk = !data.door_trunk;
-            last_car_visualization_shown = false;
-        }
-    }
+    _brightness = _lastNightState ? _nightBrightness : _dayBrightness;
+    ledcWrite(PWM_CHANNEL, _brightness);
 }
 
-void DisplayManager::clearScreen()
+void DisplayManager::backlightOff()
 {
-    tft.fillScreen(COLOR_BG);
+    _brightness = 0;
+    ledcWrite(PWM_CHANNEL, 0);
 }
 
+void DisplayManager::setDayBrightness(int level)
+{
+    if (level < 5)
+        level = 5;
+    if (level > 100)
+        level = 100;
+    _dayBrightness = (level * 255) / 100;
+    Preferences prefs;
+    prefs.begin("display", false);
+    prefs.putUInt("dayBright", _dayBrightness);
+    prefs.end();
+    Serial.printf("Day brightness: %d%% (%d/255)\n", level, _dayBrightness);
+}
+
+void DisplayManager::setNightBrightness(int level)
+{
+    if (level < 5)
+        level = 5;
+    if (level > 100)
+        level = 100;
+    _nightBrightness = (level * 255) / 100;
+    Preferences prefs;
+    prefs.begin("display", false);
+    prefs.putUInt("nightBright", _nightBrightness);
+    prefs.end();
+    Serial.printf("Night brightness: %d%% (%d/255)\n", level, _nightBrightness);
+}
+
+// ============================================================
+//  Time
+// ============================================================
+void DisplayManager::setTime(int hours, int minutes)
+{
+    int64_t desired = (int64_t)(hours * 3600 + minutes * 60) * 1000000LL;
+    _timeOffsetUs = desired - esp_timer_get_time();
+    _lastHours = -1;
+    _lastMinutes = -1;
+}
+
+// ============================================================
+//  Menu
+// ============================================================
 void DisplayManager::toggleMenu()
 {
-    menuActive = !menuActive;
-
-    if (menuActive)
+    _menuActive = !_menuActive;
+    if (_menuActive)
     {
-        // Enter menu
-        menuSelection = 0;
-        adjustingValue = false;
-        adjustingTimeField = 0;
-
-        // Snapshot current time into temp fields
-        unsigned long seconds = (millis() + timeSetMillis) / 1000;
-        tempHours = (seconds / 3600) % 24;
-        tempMinutes = (seconds / 60) % 60;
-
-        // Force full menu draw
-        lastMenuSelection = -1;
-        lastAdjustingValue = !adjustingValue;
-        lastAdjustingTimeField = -1;
-        lastTempHours = -1;
-        lastTempMinutes = -1;
-        lastBrightnessMenu = -1;
-        menuNeedsRedraw = true;
-
-        clearScreen();
+        _menuSelection = 0;
+        _adjustingValue = false;
+        _adjustingTimeField = 0;
+        int64_t ms = _clockMs();
+        _tempHours = (int)(ms / 3600000LL) % 24;
+        _tempMinutes = (int)(ms / 60000LL) % 60;
+        lv_scr_load_anim(_scrMenu, LV_SCR_LOAD_ANIM_NONE, 0, 0, false);
     }
     else
     {
-        // Exit menu: restore main UI
-        adjustingValue = false;
-        menuNeedsRedraw = true;
-
-        clearScreen();
-        drawStaticElements();
-
-        // Force redraw of dynamic fields on next update
-        last_center_value = -999;
-        last_center_mode = -1;
-        last_trip_distance = -999;
-        last_trip_cursor_x = -1;
-        last_cruise_speed = -999;
-        last_odometer = 0xFFFFFFFFUL;
-        last_cruise_slot_showing_odometer = false;
-        last_outside_temp = -999;
-        last_fuel_level = -999;
-        last_hours = -1;
-        last_minutes = -1;
-        last_door_open = false;
-        last_bleConnected = !bleConnected; // Force BT icon redraw
-        last_warning_low_fuel = !last_warning_low_fuel;
-        last_warning_oil_pressure = !last_warning_oil_pressure;
-        last_warning_coolant = !last_warning_coolant;
-        last_warning_brake = 255;
-        last_coolant_temp = -999;
-        last_oil_temp = -999;
-        last_instant_consumption = -999;
-        last_average_consumption = -999;
+        _adjustingValue = false;
+        _resetDirtyState();
+        lv_scr_load_anim(_scrFull, LV_SCR_LOAD_ANIM_NONE, 0, 0, false);
     }
 }
 
 void DisplayManager::menuUp()
 {
-    if (!menuActive)
+    if (!_menuActive)
         return;
-
-    if (!adjustingValue)
+    if (!_adjustingValue)
     {
-        menuSelection = (menuSelection - 1 + NUM_MENU_ITEMS) % NUM_MENU_ITEMS;
+        _menuSelection = (_menuSelection - 1 + NUM_MENU_ITEMS) % NUM_MENU_ITEMS;
         return;
     }
-
-    // Adjusting current selection
-    if (menuSelection == 0)
+    if (_menuSelection == 0)
     {
-        // Day brightness: step in 5%
-        int pct = getDayBrightness();
-        pct += 5;
-        if (pct > 100)
-            pct = 100;
-        setDayBrightness(pct);
-        // Update current brightness if not in night mode
-        if (!lastLowBeamState)
+        int p = getDayBrightness() + 5;
+        if (p > 100)
+            p = 100;
+        setDayBrightness(p);
+        if (!_lastNightState)
         {
-            brightness = dayBrightness;
-            ledcWrite(PWM_CHANNEL, brightness);
+            _brightness = _dayBrightness;
+            ledcWrite(PWM_CHANNEL, _brightness);
         }
     }
-    else if (menuSelection == 1)
+    else if (_menuSelection == 1)
     {
-        // Night brightness: step in 5%
-        int pct = getNightBrightness();
-        pct += 5;
-        if (pct > 100)
-            pct = 100;
-        setNightBrightness(pct);
-        // Update current brightness if in night mode
-        if (lastLowBeamState)
+        int p = getNightBrightness() + 5;
+        if (p > 100)
+            p = 100;
+        setNightBrightness(p);
+        if (_lastNightState)
         {
-            brightness = nightBrightness;
-            ledcWrite(PWM_CHANNEL, brightness);
+            _brightness = _nightBrightness;
+            ledcWrite(PWM_CHANNEL, _brightness);
         }
     }
-    else if (menuSelection == 2)
+    else if (_menuSelection == 2)
     {
-        // Time
-        if (adjustingTimeField == 0)
-        {
-            tempHours = (tempHours + 1) % 24;
-        }
+        if (_adjustingTimeField == 0)
+            _tempHours = (_tempHours + 1) % 24;
         else
-        {
-            tempMinutes = (tempMinutes + 1) % 60;
-        }
+            _tempMinutes = (_tempMinutes + 1) % 60;
     }
 }
 
 void DisplayManager::menuDown()
 {
-    if (!menuActive)
+    if (!_menuActive)
         return;
-
-    if (!adjustingValue)
+    if (!_adjustingValue)
     {
-        menuSelection = (menuSelection + 1) % NUM_MENU_ITEMS;
+        _menuSelection = (_menuSelection + 1) % NUM_MENU_ITEMS;
         return;
     }
-
-    // Adjusting current selection
-    if (menuSelection == 0)
+    if (_menuSelection == 0)
     {
-        // Day brightness: step in 5%
-        int pct = getDayBrightness();
-        pct -= 5;
-        if (pct < 5)
-            pct = 5;
-        setDayBrightness(pct);
-        // Update current brightness if not in night mode
-        if (!lastLowBeamState)
+        int p = getDayBrightness() - 5;
+        if (p < 5)
+            p = 5;
+        setDayBrightness(p);
+        if (!_lastNightState)
         {
-            brightness = dayBrightness;
-            ledcWrite(PWM_CHANNEL, brightness);
+            _brightness = _dayBrightness;
+            ledcWrite(PWM_CHANNEL, _brightness);
         }
     }
-    else if (menuSelection == 1)
+    else if (_menuSelection == 1)
     {
-        // Night brightness: step in 5%
-        int pct = getNightBrightness();
-        pct -= 5;
-        if (pct < 5)
-            pct = 5;
-        setNightBrightness(pct);
-        // Update current brightness if in night mode
-        if (lastLowBeamState)
+        int p = getNightBrightness() - 5;
+        if (p < 5)
+            p = 5;
+        setNightBrightness(p);
+        if (_lastNightState)
         {
-            brightness = nightBrightness;
-            ledcWrite(PWM_CHANNEL, brightness);
+            _brightness = _nightBrightness;
+            ledcWrite(PWM_CHANNEL, _brightness);
         }
     }
-    else if (menuSelection == 2)
+    else if (_menuSelection == 2)
     {
-        // Time
-        if (adjustingTimeField == 0)
-        {
-            tempHours = (tempHours - 1 + 24) % 24;
-        }
+        if (_adjustingTimeField == 0)
+            _tempHours = (_tempHours - 1 + 24) % 24;
         else
-        {
-            tempMinutes = (tempMinutes - 1 + 60) % 60;
-        }
+            _tempMinutes = (_tempMinutes - 1 + 60) % 60;
     }
 }
 
 void DisplayManager::menuConfirm()
 {
-    if (!menuActive)
+    if (!_menuActive)
         return;
-
-    if (!adjustingValue)
+    if (!_adjustingValue)
     {
-        // Enter adjustment mode for selected item
-        adjustingValue = true;
-
-        if (menuSelection == 2)
+        _adjustingValue = true;
+        if (_menuSelection == 2)
         {
-            // Start editing hours first
-            adjustingTimeField = 0;
-            unsigned long seconds = (millis() + timeSetMillis) / 1000;
-            tempHours = (seconds / 3600) % 24;
-            tempMinutes = (seconds / 60) % 60;
+            _adjustingTimeField = 0;
+            int64_t ms = _clockMs();
+            _tempHours = (int)(ms / 3600000LL) % 24;
+            _tempMinutes = (int)(ms / 60000LL) % 60;
         }
         return;
     }
-
-    // Already adjusting: confirm behavior depends on item
-    if (menuSelection == 0 || menuSelection == 1)
+    if (_menuSelection == 0 || _menuSelection == 1)
     {
-        // Brightness is applied live; confirm exits adjustment
-        adjustingValue = false;
+        _adjustingValue = false;
     }
-    else if (menuSelection == 2)
+    else if (_menuSelection == 2)
     {
-        if (adjustingTimeField == 0)
+        if (_adjustingTimeField == 0)
         {
-            adjustingTimeField = 1; // move to minutes
+            _adjustingTimeField = 1;
         }
         else
         {
-            // Save time and exit adjustment
-            setTime(tempHours, tempMinutes);
-            adjustingValue = false;
-            adjustingTimeField = 0;
+            setTime(_tempHours, _tempMinutes);
+            _adjustingValue = false;
+            _adjustingTimeField = 0;
         }
     }
-}
-
-void DisplayManager::drawMenu()
-{
-    // VW (2010-2015) inspired: dark background, grey highlight bar, thin separators.
-
-    const int screenW = 320;
-    const int headerH = 60;
-    const int listX = 10;
-    const int listW = 300;
-    const int rowH = 72;
-    const int row0Y = 110;
-    const int rowGap = 10;
-    const int footerY = 420;
-
-    auto rowYFor = [&](int idx) -> int
-    {
-        return row0Y + idx * (rowH + rowGap);
-    };
-
-    auto drawHeader = [&]()
-    {
-        tft.fillRect(0, 0, screenW, headerH, COLOR_BG);
-        tft.drawFastHLine(10, headerH, 300, COLOR_DIVIDER);
-
-        tft.setFreeFont(&FreeSans12pt7b);
-        tft.setTextDatum(TL_DATUM);
-        tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-        tft.setCursor(20, 38);
-        tft.print("Einstellungen");
-    };
-
-    auto drawRow = [&](int idx, bool selected)
-    {
-        int y = rowYFor(idx);
-        uint16_t bg = selected ? COLOR_HIGHLIGHT_BG : COLOR_BG;
-        uint16_t fg = COLOR_TEXT_PRIMARY;
-
-        // Row background + separator
-        tft.fillRect(listX, y, listW, rowH, bg);
-        tft.drawFastHLine(listX, y + rowH, listW, COLOR_DIVIDER);
-
-        tft.setFreeFont(&FreeSans12pt7b);
-        tft.setTextColor(fg, bg);
-        tft.setTextDatum(TL_DATUM);
-
-        if (idx == 0)
-        {
-            tft.setCursor(listX + 12, y + 28);
-            tft.print("Tag-Helligkeit");
-
-            // Value (right)
-            int pct = getDayBrightness();
-            char buf[8];
-            sprintf(buf, "%3d%%", pct);
-
-            tft.setFreeFont(&FreeSans12pt7b);
-            tft.setCursor(listX + 210, y + 28);
-
-            uint16_t valFg = (adjustingValue && menuSelection == 0) ? COLOR_CAUTION : fg;
-            menuBrightnessPrint.setTextColor(valFg, bg);
-            menuBrightnessPrint.print(buf);
-        }
-        else if (idx == 1)
-        {
-            tft.setCursor(listX + 12, y + 28);
-            tft.print("Nacht-Helligkeit");
-
-            // Value (right)
-            int pct = getNightBrightness();
-            char buf[8];
-            sprintf(buf, "%3d%%", pct);
-
-            tft.setFreeFont(&FreeSans12pt7b);
-            tft.setCursor(listX + 210, y + 28);
-
-            uint16_t valFg = (adjustingValue && menuSelection == 1) ? COLOR_CAUTION : fg;
-            menuBrightnessPrint.setTextColor(valFg, bg);
-            menuBrightnessPrint.print(buf);
-        }
-        else if (idx == 2)
-        {
-            tft.setCursor(listX + 12, y + 28);
-            tft.print("Uhrzeit");
-
-            // Value (right)
-            int h = adjustingValue && menuSelection == 2 ? tempHours : ((int)(((millis() + timeSetMillis) / 1000) / 3600) % 24);
-            int m = adjustingValue && menuSelection == 2 ? tempMinutes : ((int)(((millis() + timeSetMillis) / 1000) / 60) % 60);
-            char buf[8];
-            sprintf(buf, "%02d:%02d", h, m);
-
-            tft.setFreeFont(&FreeSans12pt7b);
-            tft.setCursor(listX + 215, y + 28);
-            uint16_t valFg = (adjustingValue && menuSelection == 2) ? COLOR_CAUTION : fg;
-            menuTimePrint.setTextColor(valFg, bg);
-            menuTimePrint.print(buf);
-
-            // Field highlight underline when adjusting
-            if (adjustingValue && menuSelection == 2)
-            {
-                const int fieldW = 28;
-                const int hoursFieldX = listX + 212;
-                const int minsFieldX = listX + 212 + 34;
-                const int underlineY = y + 54;
-
-                // Clear underline strip (in case field changes)
-                tft.fillRect(hoursFieldX, underlineY - 2, fieldW, 4, bg);
-                tft.fillRect(minsFieldX, underlineY - 2, fieldW, 4, bg);
-
-                uint16_t activeColor = COLOR_CAUTION;
-                // Only draw underline for the active field
-                if (adjustingTimeField == 0)
-                {
-                    tft.drawFastHLine(hoursFieldX, underlineY, fieldW, activeColor);
-                }
-                else
-                {
-                    tft.drawFastHLine(minsFieldX, underlineY, fieldW, activeColor);
-                }
-            }
-        }
-    };
-
-    // Full redraw when entering menu
-    if (menuNeedsRedraw)
-    {
-        clearScreen();
-        drawHeader();
-
-        // List panel background
-        tft.drawFastHLine(10, 95, 300, COLOR_DIVIDER);
-
-        for (int i = 0; i < NUM_MENU_ITEMS; i++)
-        {
-            drawRow(i, i == menuSelection);
-        }
-
-        lastMenuSelection = menuSelection;
-        lastAdjustingValue = adjustingValue;
-        lastAdjustingTimeField = adjustingTimeField;
-        lastTempHours = tempHours;
-        lastTempMinutes = tempMinutes;
-        lastBrightnessMenu = getBrightness();
-        menuNeedsRedraw = false;
-        return;
-    }
-
-    // Selection changes: redraw only affected rows
-    if (menuSelection != lastMenuSelection)
-    {
-        if (lastMenuSelection >= 0 && lastMenuSelection < NUM_MENU_ITEMS)
-            drawRow(lastMenuSelection, false);
-        drawRow(menuSelection, true);
-        lastMenuSelection = menuSelection;
-    }
-
-    if (adjustingValue != lastAdjustingValue)
-    {
-        // Ensure current row is redrawn because value color changes
-        drawRow(menuSelection, true);
-        lastAdjustingValue = adjustingValue;
-        lastAdjustingTimeField = adjustingTimeField;
-        lastTempHours = tempHours;
-        lastTempMinutes = tempMinutes;
-        lastBrightnessMenu = getDayBrightness(); // Track day brightness
-        return;
-    }
-
-    // Day brightness value update (only when visible)
-    if (menuSelection == 0)
-    {
-        int pct = getDayBrightness();
-        if (pct != lastBrightnessMenu)
-        {
-            // Only redraw the value region inside the row
-            int y = rowYFor(0);
-            bool selected = (menuSelection == 0);
-            uint16_t bg = selected ? COLOR_HIGHLIGHT_BG : COLOR_BG;
-            uint16_t fg = COLOR_TEXT_PRIMARY;
-            uint16_t valFg = adjustingValue ? COLOR_CAUTION : fg;
-
-            tft.fillRect(listX + 200, y + 12, 95, 48, bg);
-            char buf[8];
-            sprintf(buf, "%3d%%", pct);
-            tft.setFreeFont(&FreeSans12pt7b);
-            tft.setCursor(listX + 210, y + 28);
-            menuBrightnessPrint.setTextColor(valFg, bg);
-            menuBrightnessPrint.print(buf);
-
-            lastBrightnessMenu = pct;
-        }
-    }
-
-    // Night brightness value update (only when visible)
-    if (menuSelection == 1)
-    {
-        int pct = getNightBrightness();
-        if (pct != lastBrightnessMenu)
-        {
-            // Only redraw the value region inside the row
-            int y = rowYFor(1);
-            bool selected = (menuSelection == 1);
-            uint16_t bg = selected ? COLOR_HIGHLIGHT_BG : COLOR_BG;
-            uint16_t fg = COLOR_TEXT_PRIMARY;
-            uint16_t valFg = adjustingValue ? COLOR_CAUTION : fg;
-
-            tft.fillRect(listX + 200, y + 12, 95, 48, bg);
-            char buf[8];
-            sprintf(buf, "%3d%%", pct);
-            tft.setFreeFont(&FreeSans12pt7b);
-            tft.setCursor(listX + 210, y + 28);
-            menuBrightnessPrint.setTextColor(valFg, bg);
-            menuBrightnessPrint.print(buf);
-
-            lastBrightnessMenu = pct;
-        }
-    }
-
-    // Time editing updates
-    if (menuSelection == 2)
-    {
-        bool timeChanged = (tempHours != lastTempHours) || (tempMinutes != lastTempMinutes);
-        bool fieldChanged = (adjustingTimeField != lastAdjustingTimeField);
-        if ((adjustingValue && (timeChanged || fieldChanged)) || (!adjustingValue && fieldChanged))
-        {
-            // Only redraw the value region and highlight boxes
-            int y = rowYFor(2);
-            bool selected = (menuSelection == 2);
-            uint16_t bg = selected ? COLOR_HIGHLIGHT_BG : COLOR_BG;
-            uint16_t fg = COLOR_TEXT_PRIMARY;
-            uint16_t valFg = adjustingValue ? COLOR_CAUTION : fg;
-
-            // Keep redraw strictly inside the row (listX..listX+listW)
-            tft.fillRect(listX + 205, y + 8, 95, 54, bg);
-
-            int h = adjustingValue ? tempHours : ((int)(((millis() + timeSetMillis) / 1000) / 3600) % 24);
-            int m = adjustingValue ? tempMinutes : ((int)(((millis() + timeSetMillis) / 1000) / 60) % 60);
-            char buf[8];
-            sprintf(buf, "%02d:%02d", h, m);
-            tft.setFreeFont(&FreeSans12pt7b);
-            tft.setCursor(listX + 215, y + 28);
-            menuTimePrint.setTextColor(valFg, bg);
-            menuTimePrint.print(buf);
-
-            if (adjustingValue)
-            {
-                const int fieldW = 28;
-                const int hoursFieldX = listX + 212;
-                const int minsFieldX = listX + 212 + 34;
-                const int underlineY = y + 54;
-
-                // Clear underline strip then redraw
-                tft.fillRect(hoursFieldX, underlineY - 2, fieldW, 4, bg);
-                tft.fillRect(minsFieldX, underlineY - 2, fieldW, 4, bg);
-
-                uint16_t activeColor = COLOR_CAUTION;
-                // Only draw underline for the active field
-                if (adjustingTimeField == 0)
-                {
-                    tft.drawFastHLine(hoursFieldX, underlineY, fieldW, activeColor);
-                }
-                else
-                {
-                    tft.drawFastHLine(minsFieldX, underlineY, fieldW, activeColor);
-                }
-            }
-
-            lastTempHours = tempHours;
-            lastTempMinutes = tempMinutes;
-            lastAdjustingTimeField = adjustingTimeField;
-        }
-    }
-}
-
-void DisplayManager::setTime(int hours, int minutes)
-{
-    // Calculate the offset needed
-    unsigned long currentSeconds = millis() / 1000;
-    unsigned long desiredSeconds = (hours * 3600) + (minutes * 60);
-
-    // Set the offset so that millis() + timeSetMillis gives us the desired time
-    timeSetMillis = (desiredSeconds * 1000) - millis();
-
-    // Force time redraw
-    last_hours = -1;
-    last_minutes = -1;
-}
-
-void DisplayManager::setDebugMode(bool enabled)
-{
-    debugMode = enabled;
-    Serial.printf("Debug mode %s - display will %s\n",
-                  enabled ? "enabled" : "disabled",
-                  enabled ? "stay in FULL mode" : "respond to ignition/CAN state");
 }
