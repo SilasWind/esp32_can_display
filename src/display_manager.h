@@ -135,6 +135,13 @@ private:
     lv_obj_t *_lblLimOdo = nullptr;
     lv_obj_t *_lblLimTrip = nullptr;
 
+    // ---- Door view (shown when any door/hood/trunk is open) ----
+    // Index: 0=FL, 1=FR, 2=RL, 3=RR, 4=Hood, 5=Trunk
+    lv_obj_t *_doorViewFull = nullptr; // transparent container over center area
+    lv_obj_t *_doorViewLim = nullptr;  // transparent container in limited screen
+    lv_obj_t *_imgDoorFull[6] = {};    // overlay images on full screen
+    lv_obj_t *_imgDoorLim[6] = {};     // overlay images on limited screen
+
     // ---- Menu-screen widgets ----
     lv_obj_t *_menuRowBg[3] = {};
     lv_obj_t *_lblMenuName[3] = {};
@@ -202,6 +209,8 @@ private:
     bool _lastWarnWasher = false;
     uint8_t _lastWarnBrake = 0;
     uint8_t _lastSelectedTrip = 1;
+    uint8_t _lastDoorState = 0xFF; // bits: 0=FL,1=FR,2=RL,3=RR,4=Hood,5=Trunk
+    bool _doorViewVisible = false;
     unsigned long _lastDteUpdate = 0;
     unsigned long _lastAvgSpeedUpdate = 0;
 
@@ -228,6 +237,7 @@ private:
     void _updateBTIcon();
     void _updateCruiseOdo(VehicleData &data);
     void _updateTripOdo(VehicleData &data);
+    void _updateDoors(VehicleData &data);
 
     // ===== Mode management =====
     DisplayMode _determineMode(VehicleData &data);
@@ -239,6 +249,8 @@ private:
 
     // ===== Helpers =====
     int64_t _clockMs() const { return (esp_timer_get_time() + _timeOffsetUs) / 1000LL; }
+    static uint8_t _packDoorState(const VehicleData &data);
+    void _buildDoorView(lv_obj_t *scr, int imgX, int imgY, lv_obj_t **outView, lv_obj_t **outImgs);
     void _applyBrightness(int val);
 };
 

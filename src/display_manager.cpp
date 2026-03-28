@@ -1,5 +1,18 @@
 #include "display_manager.h"
 #include <Preferences.h>
+#include <lvgl.h>
+
+// LVGL-converted image assets (src/images/*.c)
+LV_IMG_DECLARE(base);
+LV_IMG_DECLARE(door_fl);
+LV_IMG_DECLARE(door_fr);
+LV_IMG_DECLARE(door_rl);
+LV_IMG_DECLARE(door_rr);
+LV_IMG_DECLARE(hood);
+LV_IMG_DECLARE(trunk);
+
+static const lv_img_dsc_t *const kDoorImgSrc[6] = {
+    &door_fl, &door_fr, &door_rl, &door_rr, &hood, &trunk};
 
 // ============================================================
 //  LVGL flush callback
@@ -83,6 +96,12 @@ void DisplayManager::begin()
     _buildFullScreen();
     _buildLimitedScreen();
     _buildMenuScreen();
+
+    // Door view: full screen center (x=102, y=40 within container at y=70)
+    // Container covers y=70..385 (315 px tall); image centred: y=(315-234)/2=40
+    _buildDoorView(_scrFull, 102, 40, &_doorViewFull, _imgDoorFull);
+    // Limited screen: container covers y=70..435 (365 px tall); image centred: y=(365-234)/2=65
+    _buildDoorView(_scrLimited, 102, 65, &_doorViewLim, _imgDoorLim);
 
     lv_scr_load(_scrFull);
     lv_timer_handler();
@@ -401,6 +420,123 @@ void DisplayManager::_buildMenuScreen()
 }
 
 // ============================================================
+//  _buildDoorView
+//  Creates a transparent container on `scr` that holds the base
+//  car image plus one overlay image per door.
+//  imgX/imgY: position of the images inside the container.
+//  The container itself spans the full width and sits from y=70.
+// ============================================================
+void DisplayManager::_buildDoorView(lv_obj_t *scr, int imgX, int imgY,
+                                    lv_obj_t **outView, lv_obj_t **outImgs)
+{
+    // Transparent container — full width, positioned below header divider
+    lv_obj_t *cont = lv_obj_create(scr);
+    lv_obj_set_size(cont, 320, 315);
+    lv_obj_set_pos(cont, 0, 70);
+    lv_obj_set_style_bg_opa(cont, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(cont, lv_color_hex(COLOR_BG), LV_PART_MAIN);
+    lv_obj_set_style_border_width(cont, 0, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(cont, 0, LV_PART_MAIN);
+    lv_obj_set_style_radius(cont, 0, LV_PART_MAIN);
+    lv_obj_add_flag(cont, LV_OBJ_FLAG_HIDDEN);
+    *outView = cont;
+
+    // Base car image (always visible inside the container)
+    lv_obj_t *car_img = lv_img_create(cont);
+    lv_img_set_src(car_img, &base);
+    lv_obj_set_pos(car_img, imgX, imgY);
+
+    // Door overlay images — start hidden
+    for (int i = 0; i < 6; i++)
+    {
+        lv_obj_t *img = lv_img_create(cont);
+        lv_img_set_src(img, kDoorImgSrc[i]);
+        lv_obj_set_pos(img, imgX, imgY);
+        lv_obj_add_flag(img, LV_OBJ_FLAG_HIDDEN);
+        outImgs[i] = img;
+    }
+}
+
+// ============================================================
+//  _packDoorState
+// ============================================================
+uint8_t DisplayManager::_packDoorState(const VehicleData &data)
+{
+    return (uint8_t)(((uint8_t)data.door_driver & 1u) |
+                     (((uint8_t)data.door_passenger & 1u) << 1) |
+                     (((uint8_t)data.door_rear_left & 1u) << 2) |
+                     (((uint8_t)data.door_rear_right & 1u) << 3) |
+                     (((uint8_t)data.door_hood & 1u) << 4) |
+                     (((uint8_t)data.door_trunk & 1u) << 5));
+}
+
+// ============================================================
+//  _updateDoors
+//  Shows/hides the door view container and individual door
+//  overlays based on current door state.  In full mode the
+//  container covers the centre-data area; we hide those widgets
+//  while the container is visible and force a re-draw when it
+//  disappears.
+// ============================================================
+void DisplayManager::_updateDoors(VehicleData &data)
+{
+    uint8_t state = _packDoorState(data);
+    if (state == _lastDoorState)
+        return;
+    _lastDoorState = state;
+
+    bool anyOpen = (state != 0);
+
+    // Update per-door overlays (both screens share the same state)
+    for (int i = 0; i < 6; i++)
+    {
+        bool open = (state >> i) & 1u;
+        if (open)
+        {
+            lv_obj_clear_flag(_imgDoorFull[i], LV_OBJ_FLAG_HIDDEN);
+            lv_obj_clear_flag(_imgDoorLim[i], LV_OBJ_FLAG_HIDDEN);
+        }
+        else
+        {
+            lv_obj_add_flag(_imgDoorFull[i], LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(_imgDoorLim[i], LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+
+    if (anyOpen == _doorViewVisible)
+        return;
+
+    _doorViewVisible = anyOpen;
+
+    if (anyOpen)
+    {
+        // Show door containers
+        lv_obj_clear_flag(_doorViewFull, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(_doorViewLim, LV_OBJ_FLAG_HIDDEN);
+
+        // Hide ALL centre-data widgets so they don't bleed through
+        lv_obj_add_flag(_lblPageTitle, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(_lblTripIndicator, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(_lblCenterValue, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(_lblCenterUnit, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(_lblCenterFuel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(_lblCenterFuelIcon, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(_lblIcon1, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(_lblIcon2, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(_lblVal1, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(_lblVal2, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(_lblUnitRow, LV_OBJ_FLAG_HIDDEN);
+    }
+    else
+    {
+        // Hide door containers, force centre-data refresh
+        lv_obj_add_flag(_doorViewFull, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(_doorViewLim, LV_OBJ_FLAG_HIDDEN);
+        _lastCenterMode = -1;
+    }
+}
+
+// ============================================================
 //  _fillDemoData — synthesise animated vehicle data for testing
 // ============================================================
 void DisplayManager::_fillDemoData(VehicleData &data)
@@ -414,6 +550,14 @@ void DisplayManager::_fillDemoData(VehicleData &data)
     data.low_beam_on = false;
     data.raw_dimming_level = 0;
     data.dimming_level = 100;
+
+    // Doors: staggered 2-second open windows within an 8 s cycle
+    // data.door_driver = (fmodf(t, 8.0f) < 2.0f);
+    // data.door_passenger = (fmodf(t + 2.0f, 8.0f) < 2.0f);
+    // data.door_rear_left = (fmodf(t + 4.0f, 8.0f) < 2.0f);
+    // data.door_rear_right = (fmodf(t + 6.0f, 8.0f) < 2.0f);
+    // data.door_hood = (fmodf(t + 1.0f, 16.0f) < 2.0f);
+    // data.door_trunk = (fmodf(t + 9.0f, 16.0f) < 2.0f);
 
     // Speed: 0..200 km/h, 20 s period
     data.speed = 100.0f + 100.0f * sinf(t * (2.0f * (float)M_PI / 20.0f));
@@ -527,7 +671,9 @@ void DisplayManager::_updateFull(VehicleData &data)
 {
     _updateTime(_lblTime);
     _updateWarnings(data);
-    _updateCenterData(data);
+    _updateDoors(data);
+    if (!_doorViewVisible)
+        _updateCenterData(data);
     _updateOutsideTemp(data);
     _updateBTIcon();
     _updateCruiseOdo(data);
@@ -953,6 +1099,7 @@ void DisplayManager::_updateTripOdo(VehicleData &data)
 void DisplayManager::_updateLimited(VehicleData &data)
 {
     _updateTime(_lblLimTime);
+    _updateDoors(data);
 
     if (data.odometer != _lastOdometer)
     {
@@ -1069,6 +1216,8 @@ void DisplayManager::_resetDirtyState(bool /*forDoors*/)
     _lastWarnCoolant = !_lastWarnCoolant;
     _lastWarnWasher = !_lastWarnWasher;
     _lastSelectedTrip = 255;
+    _lastDoorState = 0xFF;
+    _doorViewVisible = false;
 }
 
 // ============================================================
