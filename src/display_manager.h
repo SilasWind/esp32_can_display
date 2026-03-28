@@ -84,7 +84,7 @@ private:
     LGFX _tft;
 
     // ===== LVGL =====
-    static constexpr int BUF_LINES = 48;
+    static constexpr int BUF_LINES = 64;
     lv_disp_draw_buf_t _drawBuf;
     lv_color_t *_buf1 = nullptr;
     lv_color_t *_buf2 = nullptr;
@@ -119,7 +119,10 @@ private:
     lv_obj_t *_lblVal1 = nullptr;
     lv_obj_t *_lblVal2 = nullptr;
     lv_obj_t *_lblUnitRow = nullptr;
-
+    // Center area animation containers
+    lv_obj_t *_centerClip = nullptr; // fixed clip region (y=71..385)
+    lv_obj_t *_centerCont = nullptr; // animated inner container
+    int8_t _centerPageDir = 0;       // 1=next(from below), -1=prev(from above)
     // Footer (y=385..435)
     lv_obj_t *_lblOutsideTemp = nullptr;
     lv_obj_t *_lblSnowIcon = nullptr;
@@ -217,6 +220,7 @@ private:
     // ===== LVGL callbacks =====
     static void _lvglFlush(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *colorMap);
     static void _lvglTickCb(void *arg);
+    static void _centerContYAnimCb(void *obj, int32_t y);
 
     // ===== Screen builders =====
     void _buildFullScreen();

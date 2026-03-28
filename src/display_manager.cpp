@@ -38,6 +38,14 @@ void DisplayManager::_lvglTickCb(void * /*arg*/)
 }
 
 // ============================================================
+//  LVGL animation exec callback — sets _centerCont Y position
+// ============================================================
+void DisplayManager::_centerContYAnimCb(void *obj, int32_t y)
+{
+    lv_obj_set_y(static_cast<lv_obj_t *>(obj), y);
+}
+
+// ============================================================
 //  Constructor
 // ============================================================
 DisplayManager::DisplayManager()
@@ -169,70 +177,93 @@ void DisplayManager::_buildFullScreen()
     _lblWarnWasher = makeWarn(warnX0 + warnGap * 2);
     _lblWarnFuel = makeWarn(warnX0 + warnGap * 3);
 
-    // Page title
-    _lblPageTitle = lv_label_create(_scrFull);
+    // Center clipping container — fixed at y=71..385, clips animated content
+    _centerClip = lv_obj_create(_scrFull);
+    lv_obj_set_size(_centerClip, 320, 314);
+    lv_obj_set_pos(_centerClip, 0, 71);
+    lv_obj_set_style_bg_color(_centerClip, lv_color_hex(COLOR_BG), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(_centerClip, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_border_width(_centerClip, 0, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(_centerClip, 0, LV_PART_MAIN);
+    lv_obj_set_style_radius(_centerClip, 0, LV_PART_MAIN);
+    lv_obj_clear_flag(_centerClip, LV_OBJ_FLAG_SCROLLABLE);
+
+    // Center animated container — slides inside _centerClip
+    _centerCont = lv_obj_create(_centerClip);
+    lv_obj_set_size(_centerCont, 320, 314);
+    lv_obj_set_pos(_centerCont, 0, 0);
+    lv_obj_set_style_bg_color(_centerCont, lv_color_hex(COLOR_BG), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(_centerCont, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_border_width(_centerCont, 0, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(_centerCont, 0, LV_PART_MAIN);
+    lv_obj_set_style_radius(_centerCont, 0, LV_PART_MAIN);
+    lv_obj_clear_flag(_centerCont, LV_OBJ_FLAG_SCROLLABLE);
+
+    // Page title  (y relative to _centerCont: original 88 - 71 = 17)
+    _lblPageTitle = lv_label_create(_centerCont);
     lv_obj_set_style_text_font(_lblPageTitle, &google_sans_20, LV_PART_MAIN);
     lv_obj_set_style_text_color(_lblPageTitle, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblPageTitle, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_width(_lblPageTitle, 240);
     lv_obj_set_style_text_align(_lblPageTitle, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
-    lv_obj_set_pos(_lblPageTitle, 40, 88);
+    lv_obj_set_pos(_lblPageTitle, 40, 17);
     lv_label_set_text(_lblPageTitle, "");
 
     // Trip indicator
-    _lblTripIndicator = lv_label_create(_scrFull);
+    _lblTripIndicator = lv_label_create(_centerCont);
     lv_obj_set_style_text_font(_lblTripIndicator, &google_sans_20, LV_PART_MAIN);
     lv_obj_set_style_text_color(_lblTripIndicator, lv_color_hex(COLOR_TEXT_MUTED), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblTripIndicator, LV_OPA_TRANSP, LV_PART_MAIN);
-    lv_obj_set_pos(_lblTripIndicator, 26, 88);
+    lv_obj_set_pos(_lblTripIndicator, 26, 17);
     lv_label_set_text(_lblTripIndicator, "");
     lv_obj_add_flag(_lblTripIndicator, LV_OBJ_FLAG_HIDDEN);
 
-    // Big centre value
-    _lblCenterValue = lv_label_create(_scrFull);
+    // Big centre value  (original y=170 → 99)
+    _lblCenterValue = lv_label_create(_centerCont);
     lv_obj_set_style_text_font(_lblCenterValue, &google_sans_96, LV_PART_MAIN);
     lv_obj_set_style_text_color(_lblCenterValue, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblCenterValue, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_width(_lblCenterValue, 300);
     lv_obj_set_style_text_align(_lblCenterValue, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
-    lv_obj_set_pos(_lblCenterValue, 10, 170);
+    lv_obj_set_pos(_lblCenterValue, 10, 99);
     lv_label_set_text(_lblCenterValue, "");
     lv_obj_add_flag(_lblCenterValue, LV_OBJ_FLAG_HIDDEN);
 
-    // Centre unit
-    _lblCenterUnit = lv_label_create(_scrFull);
+    // Centre unit  (original y=280 → 209)
+    _lblCenterUnit = lv_label_create(_centerCont);
     lv_obj_set_style_text_font(_lblCenterUnit, &google_sans_20, LV_PART_MAIN);
     lv_obj_set_style_text_color(_lblCenterUnit, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblCenterUnit, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_width(_lblCenterUnit, 300);
     lv_obj_set_style_text_align(_lblCenterUnit, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
-    lv_obj_set_pos(_lblCenterUnit, 10, 280);
+    lv_obj_set_pos(_lblCenterUnit, 10, 209);
     lv_label_set_text(_lblCenterUnit, "");
     lv_obj_add_flag(_lblCenterUnit, LV_OBJ_FLAG_HIDDEN);
 
-    // Fuel level (DTE page)
-    _lblCenterFuelIcon = lv_label_create(_scrFull);
+    // Fuel level (DTE page)  (original y=318/320 → 247/249)
+    _lblCenterFuelIcon = lv_label_create(_centerCont);
     lv_obj_set_style_text_font(_lblCenterFuelIcon, &icons_24, LV_PART_MAIN);
     lv_obj_set_style_text_color(_lblCenterFuelIcon, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblCenterFuelIcon, LV_OPA_TRANSP, LV_PART_MAIN);
-    lv_obj_set_pos(_lblCenterFuelIcon, 110, 318);
+    lv_obj_set_pos(_lblCenterFuelIcon, 110, 247);
     lv_label_set_text(_lblCenterFuelIcon, "\x21");
     lv_obj_add_flag(_lblCenterFuelIcon, LV_OBJ_FLAG_HIDDEN);
 
-    _lblCenterFuel = lv_label_create(_scrFull);
+    _lblCenterFuel = lv_label_create(_centerCont);
     lv_obj_set_style_text_font(_lblCenterFuel, &lv_font_montserrat_18, LV_PART_MAIN);
     lv_obj_set_style_text_color(_lblCenterFuel, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblCenterFuel, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_width(_lblCenterFuel, 160);
     lv_obj_set_style_text_align(_lblCenterFuel, LV_TEXT_ALIGN_LEFT, LV_PART_MAIN);
-    lv_obj_set_pos(_lblCenterFuel, 142, 320);
+    lv_obj_set_pos(_lblCenterFuel, 142, 249);
     lv_label_set_text(_lblCenterFuel, "");
     lv_obj_add_flag(_lblCenterFuel, LV_OBJ_FLAG_HIDDEN);
 
-    // Dual-row icons + values
+    // Dual-row icons + values  (original y-offsets: icon1=155→84, val1=148→77,
+    //                           icon2=270→199, val2=263→192)
     auto makeIcon32 = [&](int x, int y) -> lv_obj_t *
     {
-        lv_obj_t *l = lv_label_create(_scrFull);
+        lv_obj_t *l = lv_label_create(_centerCont);
         lv_obj_set_style_text_font(l, &icons_32, LV_PART_MAIN);
         lv_obj_set_style_text_color(l, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
         lv_obj_set_style_bg_opa(l, LV_OPA_TRANSP, LV_PART_MAIN);
@@ -243,7 +274,7 @@ void DisplayManager::_buildFullScreen()
     };
     auto makeVal36 = [&](int x, int y) -> lv_obj_t *
     {
-        lv_obj_t *l = lv_label_create(_scrFull);
+        lv_obj_t *l = lv_label_create(_centerCont);
         lv_obj_set_style_text_font(l, &lv_font_montserrat_42, LV_PART_MAIN);
         lv_obj_set_style_text_color(l, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
         lv_obj_set_style_bg_opa(l, LV_OPA_TRANSP, LV_PART_MAIN);
@@ -252,18 +283,18 @@ void DisplayManager::_buildFullScreen()
         lv_obj_add_flag(l, LV_OBJ_FLAG_HIDDEN);
         return l;
     };
-    _lblIcon1 = makeIcon32(80, 155);
-    _lblVal1 = makeVal36(125, 148);
-    _lblIcon2 = makeIcon32(80, 270);
-    _lblVal2 = makeVal36(125, 263);
+    _lblIcon1 = makeIcon32(80, 84);
+    _lblVal1 = makeVal36(125, 77);
+    _lblIcon2 = makeIcon32(80, 199);
+    _lblVal2 = makeVal36(125, 192);
 
-    _lblUnitRow = lv_label_create(_scrFull);
+    _lblUnitRow = lv_label_create(_centerCont);
     lv_obj_set_style_text_font(_lblUnitRow, &google_sans_20, LV_PART_MAIN);
     lv_obj_set_style_text_color(_lblUnitRow, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblUnitRow, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_width(_lblUnitRow, 300);
     lv_obj_set_style_text_align(_lblUnitRow, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
-    lv_obj_set_pos(_lblUnitRow, 10, 335);
+    lv_obj_set_pos(_lblUnitRow, 10, 264);
     lv_label_set_text(_lblUnitRow, "");
     lv_obj_add_flag(_lblUnitRow, LV_OBJ_FLAG_HIDDEN);
 
@@ -802,6 +833,24 @@ void DisplayManager::_updateCenterData(VehicleData &data)
         _lastInstantConsumption = -999;
         _lastAvgConsumption = -999;
     }
+
+    // Slide the center container in from below or above when the user cycles pages
+    if (modeChanged && _centerPageDir != 0)
+    {
+        int32_t startY = (_centerPageDir > 0) ? 314 : -314;
+        lv_anim_del(_centerCont, _centerContYAnimCb);
+        lv_obj_set_y(_centerCont, startY);
+        lv_anim_t a;
+        lv_anim_init(&a);
+        lv_anim_set_var(&a, _centerCont);
+        lv_anim_set_exec_cb(&a, _centerContYAnimCb);
+        lv_anim_set_values(&a, startY, 0);
+        lv_anim_set_time(&a, 200);
+        lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+        lv_anim_start(&a);
+        _centerPageDir = 0;
+    }
+
     if (tripChanged)
         _lastSelectedTrip = _selectedTrip;
 
@@ -1237,6 +1286,7 @@ DisplayManager::CenterPage DisplayManager::_getCenterPage() const
 
 void DisplayManager::cycleCenterDataUp()
 {
+    _centerPageDir = 1;
     _centerPageIdx = (_centerPageIdx + 1) % NUM_CENTER_PAGES;
     _lastCenterMode = -1;
     Serial.printf("Center page → %u\n", _centerPageIdx);
@@ -1244,6 +1294,7 @@ void DisplayManager::cycleCenterDataUp()
 
 void DisplayManager::cycleCenterDataDown()
 {
+    _centerPageDir = -1;
     _centerPageIdx = (_centerPageIdx + NUM_CENTER_PAGES - 1) % NUM_CENTER_PAGES;
     _lastCenterMode = -1;
     Serial.printf("Center page → %u\n", _centerPageIdx);
@@ -1330,13 +1381,13 @@ void DisplayManager::toggleMenu()
         int64_t ms = _clockMs();
         _tempHours = (int)(ms / 3600000LL) % 24;
         _tempMinutes = (int)(ms / 60000LL) % 60;
-        lv_scr_load_anim(_scrMenu, LV_SCR_LOAD_ANIM_NONE, 0, 0, false);
+        lv_scr_load_anim(_scrMenu, LV_SCR_LOAD_ANIM_OVER_LEFT, 250, 0, false);
     }
     else
     {
         _adjustingValue = false;
         _resetDirtyState();
-        lv_scr_load_anim(_scrFull, LV_SCR_LOAD_ANIM_NONE, 0, 0, false);
+        lv_scr_load_anim(_scrFull, LV_SCR_LOAD_ANIM_OVER_RIGHT, 250, 0, false);
     }
 }
 
