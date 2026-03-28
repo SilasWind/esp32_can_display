@@ -225,7 +225,7 @@ void DisplayManager::_buildFullScreen()
     auto makeVal36 = [&](int x, int y) -> lv_obj_t *
     {
         lv_obj_t *l = lv_label_create(_scrFull);
-        lv_obj_set_style_text_font(l, &lv_font_montserrat_36, LV_PART_MAIN);
+        lv_obj_set_style_text_font(l, &lv_font_montserrat_42, LV_PART_MAIN);
         lv_obj_set_style_text_color(l, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
         lv_obj_set_style_bg_opa(l, LV_OPA_TRANSP, LV_PART_MAIN);
         lv_obj_set_pos(l, x, y);
@@ -233,10 +233,10 @@ void DisplayManager::_buildFullScreen()
         lv_obj_add_flag(l, LV_OBJ_FLAG_HIDDEN);
         return l;
     };
-    _lblIcon1 = makeIcon32(60, 155);
-    _lblVal1 = makeVal36(105, 148);
-    _lblIcon2 = makeIcon32(60, 270);
-    _lblVal2 = makeVal36(105, 263);
+    _lblIcon1 = makeIcon32(80, 155);
+    _lblVal1 = makeVal36(125, 148);
+    _lblIcon2 = makeIcon32(80, 270);
+    _lblVal2 = makeVal36(125, 263);
 
     _lblUnitRow = lv_label_create(_scrFull);
     lv_obj_set_style_text_font(_lblUnitRow, &google_sans_20, LV_PART_MAIN);
@@ -274,12 +274,21 @@ void DisplayManager::_buildFullScreen()
     lv_label_set_text(_lblBTIcon, "0"); // U+0030 Bluetooth
     lv_obj_add_flag(_lblBTIcon, LV_OBJ_FLAG_HIDDEN);
 
+    // Cruise icon (bottom-left, shown only when cruise is active)
+    _lblCruiseIcon = lv_label_create(_scrFull);
+    lv_obj_set_style_text_font(_lblCruiseIcon, &icons_24, LV_PART_MAIN);
+    lv_obj_set_style_text_color(_lblCruiseIcon, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(_lblCruiseIcon, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_pos(_lblCruiseIcon, 10, 447);
+    lv_label_set_text(_lblCruiseIcon, " "); // 0x20 = cruise control icon
+    lv_obj_add_flag(_lblCruiseIcon, LV_OBJ_FLAG_HIDDEN);
+
     // Cruise / ODO (bottom-left)
     _lblCruiseOdo = lv_label_create(_scrFull);
     lv_obj_set_style_text_font(_lblCruiseOdo, &lv_font_montserrat_18, LV_PART_MAIN);
     lv_obj_set_style_text_color(_lblCruiseOdo, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblCruiseOdo, LV_OPA_TRANSP, LV_PART_MAIN);
-    lv_obj_set_pos(_lblCruiseOdo, 10, 447);
+    lv_obj_set_pos(_lblCruiseOdo, 10, 450);
     lv_label_set_text(_lblCruiseOdo, "");
 
     // Trip ODO (bottom-right, right-aligned)
@@ -392,10 +401,77 @@ void DisplayManager::_buildMenuScreen()
 }
 
 // ============================================================
+//  _fillDemoData — synthesise animated vehicle data for testing
+// ============================================================
+void DisplayManager::_fillDemoData(VehicleData &data)
+{
+    float t = millis() / 1000.0f; // seconds since boot
+
+    data.ignition_on = true;
+    data.data_valid = true;
+    data.last_can_message_time = millis();
+    data.last_can_activity_time = millis();
+    data.low_beam_on = false;
+    data.raw_dimming_level = 0;
+    data.dimming_level = 100;
+
+    // Speed: 0..200 km/h, 20 s period
+    data.speed = 100.0f + 100.0f * sinf(t * (2.0f * (float)M_PI / 20.0f));
+    data.displayed_speed = roundf(data.speed);
+
+    // Outside temp: -10..40 °C, 30 s period (crosses 4 ° to show/hide snowflake)
+    data.outside_temp = 15.0f + 25.0f * sinf(t * (2.0f * (float)M_PI / 30.0f));
+
+    // Coolant / oil temps
+    data.coolant_temp = 70.0f + 50.0f * sinf(t * (2.0f * (float)M_PI / 40.0f));
+    data.oil_temp = 90.0f + 70.0f * sinf(t * (2.0f * (float)M_PI / 50.0f));
+
+    // Fuel & range
+    data.fuel_level = 35.0f + 25.0f * sinf(t * (2.0f * (float)M_PI / 60.0f));
+    data.distance_to_empty = 425.0f + 375.0f * sinf(t * (2.0f * (float)M_PI / 60.0f));
+
+    // Instant consumption: -5..25 l/100km  (negative = l/h at idle)
+    data.instant_consumption = 10.0f + 15.0f * sinf(t * (2.0f * (float)M_PI / 15.0f));
+
+    // Trip 1
+    data.trip1.average_consumption = 8.0f + 4.0f * sinf(t * (2.0f * (float)M_PI / 25.0f));
+    data.trip1.average_speed = 75.0f + 45.0f * sinf(t * (2.0f * (float)M_PI / 20.0f));
+    data.trip1.time_driven = (uint32_t)fmodf(t * 10.0f, 86400.0f);
+    data.trip1.distance = fmodf(t * 2.0f, 999.9f);
+    data.trip1.fuel_used = data.trip1.distance * data.trip1.average_consumption / 100.0f;
+
+    // Trip 2
+    data.trip2.average_consumption = 7.0f + 3.0f * sinf(t * (2.0f * (float)M_PI / 35.0f));
+    data.trip2.average_speed = 65.0f + 35.0f * sinf(t * (2.0f * (float)M_PI / 25.0f));
+    data.trip2.time_driven = (uint32_t)fmodf(t * 6.0f, 86400.0f);
+    data.trip2.distance = fmodf(t * 1.3f, 999.9f);
+    data.trip2.fuel_used = data.trip2.distance * data.trip2.average_consumption / 100.0f;
+
+    // Odometer
+    data.odometer = 150000UL + (uint32_t)(t / 3.6f);
+
+    // Cruise control: active 10 s on, 10 s off
+    bool cruiseActive = (((uint32_t)(t / 10.0f)) % 2 == 0);
+    data.cruise_set_speed = cruiseActive ? 110.0f : 0.0f;
+    data.cruise_control_status = cruiseActive ? 1 : 0;
+
+    // Warnings: each on for 3 s out of every 10 s, staggered
+    data.warning_oil_pressure = (fmodf(t, 10.0f) < 3.0f);
+    data.warning_coolant = (fmodf(t + 2.5f, 10.0f) < 3.0f);
+    data.warning_washer_fluid = (fmodf(t + 5.0f, 10.0f) < 3.0f);
+    data.warning_low_fuel = (fmodf(t + 7.5f, 10.0f) < 3.0f);
+    data.warning_brake = 0;
+    data.rpm = 800.0f + 5200.0f * (0.5f + 0.5f * sinf(t * (2.0f * (float)M_PI / 12.0f)));
+}
+
+// ============================================================
 //  update() — called every loop
 // ============================================================
 void DisplayManager::update(VehicleData &data)
 {
+    if (_debugMode)
+        _fillDemoData(data);
+
     DisplayMode newMode = _determineMode(data);
     if (newMode != _currentMode)
         _handleModeChange(newMode);
@@ -790,8 +866,6 @@ void DisplayManager::_updateOutsideTemp(VehicleData &data)
     else
         lv_obj_add_flag(_lblSnowIcon, LV_OBJ_FLAG_HIDDEN);
 
-    lv_obj_set_x(_lblOutsideTemp, snow ? 130 : 110);
-
     char buf[16];
     if (data.outside_temp > 50.0f)
         snprintf(buf, sizeof(buf), "--");
@@ -838,10 +912,14 @@ void DisplayManager::_updateCruiseOdo(VehicleData &data)
     {
         float mult = (data.speed > 5.0f) ? data.displayed_speed / data.speed : 1.075f;
         snprintf(buf, sizeof(buf), "%.0f km/h", cruise * mult);
+        lv_obj_set_pos(_lblCruiseOdo, 38, 450);
         lv_obj_set_style_text_color(_lblCruiseOdo, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
+        lv_obj_clear_flag(_lblCruiseIcon, LV_OBJ_FLAG_HIDDEN);
     }
     else
     {
+        lv_obj_set_pos(_lblCruiseOdo, 10, 450);
+        lv_obj_add_flag(_lblCruiseIcon, LV_OBJ_FLAG_HIDDEN);
         if (data.odometer == 0)
         {
             snprintf(buf, sizeof(buf), "-- km");

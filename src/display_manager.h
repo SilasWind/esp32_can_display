@@ -126,6 +126,7 @@ private:
     lv_obj_t *_lblBTIcon = nullptr;
 
     // Bottom row (y=435..480)
+    lv_obj_t *_lblCruiseIcon = nullptr;
     lv_obj_t *_lblCruiseOdo = nullptr;
     lv_obj_t *_lblTripOdo = nullptr;
 
@@ -174,7 +175,7 @@ private:
 
     // ===== Display mode =====
     DisplayMode _currentMode = DisplayMode::FULL;
-    bool _debugMode = false;
+    bool _debugMode = true;
     static constexpr unsigned long CAN_TIMEOUT_MS = 7000;
 
     // ===== Dirty-state tracking =====
@@ -232,6 +233,9 @@ private:
     DisplayMode _determineMode(VehicleData &data);
     void _handleModeChange(DisplayMode newMode);
     void _resetDirtyState(bool forDoors = false);
+
+    // ===== Demo mode =====
+    void _fillDemoData(VehicleData &data);
 
     // ===== Helpers =====
     int64_t _clockMs() const { return (esp_timer_get_time() + _timeOffsetUs) / 1000LL; }
