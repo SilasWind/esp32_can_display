@@ -185,7 +185,7 @@ private:
 
     // ===== Display mode =====
     DisplayMode _currentMode = DisplayMode::FULL;
-    bool _debugMode = true;
+    bool _debugMode = false;
     static constexpr unsigned long CAN_TIMEOUT_MS = 7000;
 
     // ===== Dirty-state tracking =====

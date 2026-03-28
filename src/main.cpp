@@ -80,7 +80,7 @@ void setup()
     // Initialize display (backlight turns on automatically at 100%)
     Serial.println("Initializing display...");
     display.begin();
-    display.setDebugMode(true);
+    display.setDebugMode(false);
 
     // Set clock to compile-time (= upload time) automatically
     display.setTime(BUILD_HOUR, BUILD_MIN);

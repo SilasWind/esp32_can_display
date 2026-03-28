@@ -320,8 +320,8 @@ void DisplayManager::_buildFullScreen()
     lv_obj_set_style_text_font(_lblBTIcon, &icons_24, LV_PART_MAIN);
     lv_obj_set_style_text_color(_lblBTIcon, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblBTIcon, LV_OPA_TRANSP, LV_PART_MAIN);
-    lv_obj_set_pos(_lblBTIcon, 12, 393);
-    lv_label_set_text(_lblBTIcon, "0"); // U+0030 Bluetooth
+    lv_obj_set_pos(_lblBTIcon, 12, 395);
+    lv_label_set_text(_lblBTIcon, "\u0030"); // U+0030 Bluetooth
     lv_obj_add_flag(_lblBTIcon, LV_OBJ_FLAG_HIDDEN);
 
     // Cruise icon (bottom-left, shown only when cruise is active)
