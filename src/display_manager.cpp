@@ -509,18 +509,21 @@ uint8_t DisplayManager::_packDoorState(const VehicleData &data)
 //  while the container is visible and force a re-draw when it
 //  disappears.
 // ============================================================
-void DisplayManager::_updateDoors(VehicleData &data)
+void DisplayManager::_updateDoors(VehicleData &data, bool alwaysShow)
 {
     uint8_t state = _packDoorState(data);
-    if (state == _lastDoorState)
+    if (state == _lastDoorState && !(alwaysShow && !_doorViewVisible))
         return;
-    _lastDoorState = state;
+    if (state != _lastDoorState)
+    {
+        _lastDoorState = state;
 
-    // Drop acknowledgment bits for doors that have since closed
-    _doorAcknowledgedState &= state;
+        // Drop acknowledgment bits for doors that have since closed
+        _doorAcknowledgedState &= state;
+    }
 
-    // Show door view only when there are open doors that haven't been acknowledged
-    bool shouldShow = (state != 0) && ((state & ~_doorAcknowledgedState) != 0);
+    // In limited mode always keep the door view visible
+    bool shouldShow = alwaysShow || ((state != 0) && ((state & ~_doorAcknowledgedState) != 0));
 
     // Update per-door overlays (both screens share the same state)
     for (int i = 0; i < 6; i++)
@@ -1152,7 +1155,7 @@ void DisplayManager::_updateTripOdo(VehicleData &data)
 void DisplayManager::_updateLimited(VehicleData &data)
 {
     _updateTime(_lblLimTime);
-    _updateDoors(data);
+    _updateDoors(data, true);
 
     if (data.odometer != _lastOdometer)
     {

@@ -245,7 +245,7 @@ private:
     void _updateBTIcon();
     void _updateCruiseOdo(VehicleData &data);
     void _updateTripOdo(VehicleData &data);
-    void _updateDoors(VehicleData &data);
+    void _updateDoors(VehicleData &data, bool alwaysShow = false);
 
     // ===== Mode management =====
     DisplayMode _determineMode(VehicleData &data);
