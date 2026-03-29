@@ -108,8 +108,8 @@ void DisplayManager::begin()
     // Door view: full screen center (x=102, y=40 within container at y=70)
     // Container covers y=70..385 (315 px tall); image centred: y=(315-234)/2=40
     _buildDoorView(_scrFull, 102, 40, &_doorViewFull, _imgDoorFull);
-    // Limited screen: container covers y=70..435 (365 px tall); image centred: y=(365-234)/2=65
-    _buildDoorView(_scrLimited, 102, 65, &_doorViewLim, _imgDoorLim);
+    // Limited screen: same position as full screen for consistency
+    _buildDoorView(_scrLimited, 102, 40, &_doorViewLim, _imgDoorLim);
 
     lv_scr_load(_scrFull);
     lv_timer_handler();
@@ -154,7 +154,7 @@ void DisplayManager::_buildFullScreen()
 
     // Clock
     _lblTime = lv_label_create(_scrFull);
-    lv_obj_set_style_text_font(_lblTime, &lv_font_montserrat_24, LV_PART_MAIN);
+    lv_obj_set_style_text_font(_lblTime, &lv_font_montserrat_32, LV_PART_MAIN);
     lv_obj_set_style_text_color(_lblTime, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblTime, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_pos(_lblTime, 20, 22);
@@ -335,7 +335,7 @@ void DisplayManager::_buildFullScreen()
 
     // Cruise / ODO (bottom-left)
     _lblCruiseOdo = lv_label_create(_scrFull);
-    lv_obj_set_style_text_font(_lblCruiseOdo, &lv_font_montserrat_18, LV_PART_MAIN);
+    lv_obj_set_style_text_font(_lblCruiseOdo, &lv_font_montserrat_24, LV_PART_MAIN);
     lv_obj_set_style_text_color(_lblCruiseOdo, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblCruiseOdo, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_pos(_lblCruiseOdo, 10, 450);
@@ -343,7 +343,7 @@ void DisplayManager::_buildFullScreen()
 
     // Trip ODO (bottom-right, right-aligned)
     _lblTripOdo = lv_label_create(_scrFull);
-    lv_obj_set_style_text_font(_lblTripOdo, &lv_font_montserrat_18, LV_PART_MAIN);
+    lv_obj_set_style_text_font(_lblTripOdo, &lv_font_montserrat_24, LV_PART_MAIN);
     lv_obj_set_style_text_color(_lblTripOdo, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblTripOdo, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_width(_lblTripOdo, 130);
@@ -360,24 +360,25 @@ void DisplayManager::_buildLimitedScreen()
     _scrLimited = lv_obj_create(NULL);
     _applyScreenStyle(_scrLimited);
     _makeDivider(_scrLimited, 70);
+    _makeDivider(_scrLimited, 385);  // Temperature area divider (maintains consistent layout)
     _makeDivider(_scrLimited, 435);
 
     _lblLimTime = lv_label_create(_scrLimited);
-    lv_obj_set_style_text_font(_lblLimTime, &lv_font_montserrat_24, LV_PART_MAIN);
+    lv_obj_set_style_text_font(_lblLimTime, &lv_font_montserrat_32, LV_PART_MAIN);
     lv_obj_set_style_text_color(_lblLimTime, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblLimTime, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_pos(_lblLimTime, 20, 22);
     lv_label_set_text(_lblLimTime, "--:--");
 
     _lblLimOdo = lv_label_create(_scrLimited);
-    lv_obj_set_style_text_font(_lblLimOdo, &lv_font_montserrat_18, LV_PART_MAIN);
+    lv_obj_set_style_text_font(_lblLimOdo, &lv_font_montserrat_24, LV_PART_MAIN);
     lv_obj_set_style_text_color(_lblLimOdo, lv_color_hex(COLOR_TEXT_MUTED), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblLimOdo, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_pos(_lblLimOdo, 10, 447);
     lv_label_set_text(_lblLimOdo, "");
 
     _lblLimTrip = lv_label_create(_scrLimited);
-    lv_obj_set_style_text_font(_lblLimTrip, &lv_font_montserrat_18, LV_PART_MAIN);
+    lv_obj_set_style_text_font(_lblLimTrip, &lv_font_montserrat_24, LV_PART_MAIN);
     lv_obj_set_style_text_color(_lblLimTrip, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblLimTrip, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_width(_lblLimTrip, 130);
@@ -658,6 +659,18 @@ void DisplayManager::update(VehicleData &data)
     if (newMode != _currentMode)
         _handleModeChange(newMode);
 
+    // Auto-close menu when mode is not FULL (ignition off or CAN timeout)
+    // Allow menu to stay open if actively adjusting a value
+    if (_menuActive && newMode != DisplayMode::FULL && !_adjustingValue)
+    {
+        _menuActive = false;
+        _adjustingValue = false;
+        _lastMenuSelection = -1;
+        _lastAdjustingValue = false;
+        _lastAdjustingTimeField = -1;
+        Serial.println("Menu auto-closed (ignition off or CAN timeout)");
+    }
+
     // Brightness
     bool isNight = data.low_beam_on || (data.raw_dimming_level != 0);
     int base = isNight ? _nightBrightness : _dayBrightness;
@@ -694,7 +707,14 @@ void DisplayManager::update(VehicleData &data)
             if (_brightness == 0)
                 backlightOn();
             if (lv_scr_act() != _scrFull)
+            {
                 lv_scr_load_anim(_scrFull, LV_SCR_LOAD_ANIM_NONE, 0, 0, false);
+                // Force door view re-evaluation when switching to full mode
+                // Explicitly hide the full screen's door view first
+                lv_obj_add_flag(_doorViewFull, LV_OBJ_FLAG_HIDDEN);
+                _lastDoorState = 0xFF;
+                _doorViewVisible = false;
+            }
             _updateFull(data);
             break;
         }
@@ -863,18 +883,22 @@ void DisplayManager::_updateCenterData(VehicleData &data)
 
     const TripData &trip = (_selectedTrip == 1) ? data.trip1 : data.trip2;
 
-    // Trip indicator visibility
+    // Trip indicator visibility - only update when changed
     bool showTrip = (mode == CenterPage::Consumption || mode == CenterPage::AvgSpeedAndTime);
-    if (showTrip)
+    if (showTrip != _lastShowTripIndicator || (showTrip && tripChanged))
     {
-        char buf[2];
-        snprintf(buf, sizeof(buf), "%d", _selectedTrip);
-        lv_label_set_text(_lblTripIndicator, buf);
-        lv_obj_clear_flag(_lblTripIndicator, LV_OBJ_FLAG_HIDDEN);
-    }
-    else
-    {
-        lv_obj_add_flag(_lblTripIndicator, LV_OBJ_FLAG_HIDDEN);
+        _lastShowTripIndicator = showTrip;
+        if (showTrip)
+        {
+            char buf[2];
+            snprintf(buf, sizeof(buf), "%d", _selectedTrip);
+            lv_label_set_text(_lblTripIndicator, buf);
+            lv_obj_clear_flag(_lblTripIndicator, LV_OBJ_FLAG_HIDDEN);
+        }
+        else
+        {
+            lv_obj_add_flag(_lblTripIndicator, LV_OBJ_FLAG_HIDDEN);
+        }
     }
 
     switch (mode)
@@ -964,7 +988,8 @@ void DisplayManager::_updateCenterData(VehicleData &data)
         if (modeChanged || tripChanged || instChg)
         {
             float d = data.instant_consumption;
-            if (d < 0)
+            bool isNegative = (d < 0);
+            if (isNegative)
                 d = -d;
             char buf[16];
             if (d < 0.1f)
@@ -972,7 +997,12 @@ void DisplayManager::_updateCenterData(VehicleData &data)
             else
                 snprintf(buf, sizeof(buf), "%.1f", d);
             lv_label_set_text(_lblVal2, buf);
-            lv_label_set_text(_lblUnitRow, (data.instant_consumption < 0) ? "l/h" : "l/100km");
+            // Only update unit label if sign changed (l/h vs l/100km)
+            if (modeChanged || tripChanged || (isNegative != _lastInstantConsumptionNegative))
+            {
+                lv_label_set_text(_lblUnitRow, isNegative ? "l/h" : "l/100km");
+                _lastInstantConsumptionNegative = isNegative;
+            }
             _lastInstantConsumption = data.instant_consumption;
         }
         break;
@@ -1178,7 +1208,7 @@ void DisplayManager::_updateLimited(VehicleData &data)
     {
         _lastTripDistance = data.trip2.distance;
         char buf[16];
-        snprintf(buf, sizeof(buf), "%.1f km", data.trip2.distance);
+        snprintf(buf, sizeof(buf), "%.1f", data.trip2.distance);
         lv_label_set_text(_lblLimTrip, buf);
     }
 }
@@ -1188,6 +1218,24 @@ void DisplayManager::_updateLimited(VehicleData &data)
 // ============================================================
 void DisplayManager::_updateMenu()
 {
+    // Only update menu when something changed (significant performance improvement)
+    bool selectionChanged = (_menuSelection != _lastMenuSelection);
+    bool adjustingChanged = (_adjustingValue != _lastAdjustingValue);
+    bool timeFieldChanged = (_adjustingTimeField != _lastAdjustingTimeField);
+    bool needsUpdate = selectionChanged || adjustingChanged || timeFieldChanged;
+
+    // Always update time field if adjusting (updates every second)
+    if (_adjustingValue && _menuSelection == 2)
+        needsUpdate = true;
+
+    // Skip expensive updates if nothing changed
+    if (!needsUpdate)
+        return;
+
+    _lastMenuSelection = _menuSelection;
+    _lastAdjustingValue = _adjustingValue;
+    _lastAdjustingTimeField = _adjustingTimeField;
+
     for (int i = 0; i < NUM_MENU_ITEMS; i++)
     {
         bool sel = (i == _menuSelection);
@@ -1275,6 +1323,8 @@ void DisplayManager::_resetDirtyState(bool /*forDoors*/)
     _lastDoorState = 0xFF;
     _doorAcknowledgedState = 0;
     _doorViewVisible = false;
+    _lastShowTripIndicator = false;
+    _lastInstantConsumptionNegative = false;
 }
 
 // ============================================================
@@ -1405,6 +1455,10 @@ void DisplayManager::toggleMenu()
         int64_t ms = _clockMs();
         _tempHours = (int)(ms / 3600000LL) % 24;
         _tempMinutes = (int)(ms / 60000LL) % 60;
+        // Reset menu tracking to force initial render
+        _lastMenuSelection = -1;
+        _lastAdjustingValue = false;
+        _lastAdjustingTimeField = -1;
         lv_scr_load_anim(_scrMenu, LV_SCR_LOAD_ANIM_OVER_LEFT, 250, 0, false);
     }
     else

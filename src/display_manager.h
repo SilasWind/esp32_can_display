@@ -179,6 +179,10 @@ private:
     int _adjustingTimeField = 0;
     int _tempHours = 0;
     int _tempMinutes = 0;
+    // Menu dirty tracking (performance optimization)
+    int _lastMenuSelection = -1;
+    bool _lastAdjustingValue = false;
+    int _lastAdjustingTimeField = -1;
 
     // ===== Trip =====
     uint8_t _selectedTrip = 1;
@@ -220,6 +224,8 @@ private:
     bool _doorViewVisible = false;
     unsigned long _lastDteUpdate = 0;
     unsigned long _lastAvgSpeedUpdate = 0;
+    bool _lastShowTripIndicator = false;          // trip indicator visibility tracking
+    bool _lastInstantConsumptionNegative = false; // track l/h vs l/100km
 
     // ===== LVGL callbacks =====
     static void _lvglFlush(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *colorMap);
