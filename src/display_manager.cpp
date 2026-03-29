@@ -516,7 +516,11 @@ void DisplayManager::_updateDoors(VehicleData &data)
         return;
     _lastDoorState = state;
 
-    bool anyOpen = (state != 0);
+    // Drop acknowledgment bits for doors that have since closed
+    _doorAcknowledgedState &= state;
+
+    // Show door view only when there are open doors that haven't been acknowledged
+    bool shouldShow = (state != 0) && ((state & ~_doorAcknowledgedState) != 0);
 
     // Update per-door overlays (both screens share the same state)
     for (int i = 0; i < 6; i++)
@@ -534,12 +538,12 @@ void DisplayManager::_updateDoors(VehicleData &data)
         }
     }
 
-    if (anyOpen == _doorViewVisible)
+    if (shouldShow == _doorViewVisible)
         return;
 
-    _doorViewVisible = anyOpen;
+    _doorViewVisible = shouldShow;
 
-    if (anyOpen)
+    if (shouldShow)
     {
         // Show door containers
         lv_obj_clear_flag(_doorViewFull, LV_OBJ_FLAG_HIDDEN);
@@ -922,7 +926,7 @@ void DisplayManager::_updateCenterData(VehicleData &data)
         if (modeChanged || fabsf(data.fuel_level - _lastFuelLevel) > 0.5f)
         {
             char buf[20];
-            snprintf(buf, sizeof(buf), "%.1f l", data.fuel_level);
+            snprintf(buf, sizeof(buf), "%.0f l", data.fuel_level);
             lv_label_set_text(_lblCenterFuel, buf);
             _lastFuelLevel = data.fuel_level;
         }
@@ -1207,7 +1211,7 @@ void DisplayManager::_updateMenu()
     if (_menuSelection == 2 && _adjustingValue)
     {
         int rowY = 110 + 2 * (72 + 10);
-        int fieldX = (_adjustingTimeField == 0) ? 222 : 256;
+        int fieldX = (_adjustingTimeField == 0) ? 250 : 280;
         lv_obj_set_pos(_menuUnderline, fieldX, rowY + 71);
         lv_obj_clear_flag(_menuUnderline, LV_OBJ_FLAG_HIDDEN);
     }
@@ -1266,7 +1270,24 @@ void DisplayManager::_resetDirtyState(bool /*forDoors*/)
     _lastWarnWasher = !_lastWarnWasher;
     _lastSelectedTrip = 255;
     _lastDoorState = 0xFF;
+    _doorAcknowledgedState = 0;
     _doorViewVisible = false;
+}
+
+// ============================================================
+//  acknowledgeDoors — dismiss door overlay; rehides until a NEW door opens
+// ============================================================
+void DisplayManager::acknowledgeDoors()
+{
+    if (!_doorViewVisible)
+        return;
+    // Mark all currently-open doors as acknowledged
+    _doorAcknowledgedState = _lastDoorState;
+    _doorViewVisible = false;
+    lv_obj_add_flag(_doorViewFull, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(_doorViewLim, LV_OBJ_FLAG_HIDDEN);
+    _lastCenterMode = -1; // force centre-data redraw
+    Serial.println("Door status acknowledged");
 }
 
 // ============================================================

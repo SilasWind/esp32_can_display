@@ -69,6 +69,9 @@ public:
 
     void setBleConnected(bool connected) { _bleConnected = connected; }
 
+    void acknowledgeDoors();
+    bool isDoorViewVisible() const { return _doorViewVisible; }
+
 private:
     // ===== Colour theme (RGB24 for lv_color_hex) =====
     static constexpr uint32_t COLOR_BG = 0x273345;
@@ -212,7 +215,8 @@ private:
     bool _lastWarnWasher = false;
     uint8_t _lastWarnBrake = 0;
     uint8_t _lastSelectedTrip = 1;
-    uint8_t _lastDoorState = 0xFF; // bits: 0=FL,1=FR,2=RL,3=RR,4=Hood,5=Trunk
+    uint8_t _lastDoorState = 0xFF;      // bits: 0=FL,1=FR,2=RL,3=RR,4=Hood,5=Trunk
+    uint8_t _doorAcknowledgedState = 0; // doors that were open when user acknowledged
     bool _doorViewVisible = false;
     unsigned long _lastDteUpdate = 0;
     unsigned long _lastAvgSpeedUpdate = 0;

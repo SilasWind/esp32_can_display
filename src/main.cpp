@@ -6,7 +6,7 @@
 #include <NimBLEDevice.h>
 
 // Debug mode - enables GPIO button fallback (for testing without car)
-#define DEBUG_MODE
+// #define DEBUG_MODE
 
 #ifdef DEBUG_MODE
 #include "button_manager.h"
@@ -216,8 +216,16 @@ void loop()
             (currentTime - okButtonPressTime) < OK_LONG_PRESS_MS &&
             !display.isMenuActive())
         {
-            display.cycleTripDisplay();
-            Serial.println("Steering: OK short press → Cycle trip");
+            if (display.isDoorViewVisible())
+            {
+                display.acknowledgeDoors();
+                Serial.println("Steering: OK short press → Acknowledge doors");
+            }
+            else
+            {
+                display.cycleTripDisplay();
+                Serial.println("Steering: OK short press → Cycle trip");
+            }
         }
 
         // Handle MENU UP short press (data cycle) on release — only if long press didn't fire
@@ -352,7 +360,15 @@ void loop()
 
             if (buttons.isConfirmPressed())
             {
-                Serial.println("GPIO: CONFIRM pressed (not assigned in normal mode)");
+                if (display.isDoorViewVisible())
+                {
+                    display.acknowledgeDoors();
+                    Serial.println("GPIO: CONFIRM → Acknowledge doors");
+                }
+                else
+                {
+                    Serial.println("GPIO: CONFIRM pressed (not assigned in normal mode)");
+                }
             }
         }
     }
