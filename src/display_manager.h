@@ -70,6 +70,9 @@ public:
     void acknowledgeDoors();
     bool isDoorViewVisible() const { return _doorViewVisible; }
 
+    void acknowledgeNotification();
+    bool isNotificationActive() const { return _notifActive; }
+
 private:
     // ===== Colour theme (RGB24 for lv_color_hex) =====
     static constexpr uint32_t COLOR_BG = 0x273345;
@@ -144,6 +147,20 @@ private:
     lv_obj_t *_doorViewLim = nullptr;  // transparent container in limited screen
     lv_obj_t *_imgDoorFull[6] = {};    // overlay images on full screen
     lv_obj_t *_imgDoorLim[6] = {};     // overlay images on limited screen
+
+    // ---- Notification overlay (Motor_5 warning messages) ----
+    lv_obj_t *_notifOverlay = nullptr; // full-opacity container over center area
+    lv_obj_t *_notifLabel = nullptr;   // message text label
+    // Notification queue: bitmask, bit0=TDE_Text, bit1=Motortext1/2, bit2=Motortext3
+    uint8_t _notifQueued = 0;
+    bool _notifActive = false;
+    uint8_t _notifCurrent = 0;
+    unsigned long _notifStartMs = 0;
+    static constexpr unsigned long NOTIF_DURATION_MS = 3000;
+    // Rising-edge tracking for notification triggers
+    bool _prevWarnTde = false;
+    bool _prevWarnMotor12 = false;
+    bool _prevWarnMotor3 = false;
 
     // ---- Menu-screen widgets ----
     lv_obj_t *_menuRowBg[3] = {};
@@ -249,6 +266,11 @@ private:
     DisplayMode _determineMode(VehicleData &data);
     void _handleModeChange(DisplayMode newMode);
     void _resetDirtyState(bool forDoors = false);
+
+    // ===== Notification overlay =====
+    void _buildNotificationOverlay();
+    void _updateNotifications(VehicleData &data);
+    void _showNextNotification();
 
     // ===== Demo mode =====
     void _fillDemoData(VehicleData &data);

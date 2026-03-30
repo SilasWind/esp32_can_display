@@ -198,7 +198,12 @@ void loop()
             (currentTime - okButtonPressTime) < OK_LONG_PRESS_MS &&
             !display.isMenuActive())
         {
-            if (display.isDoorViewVisible())
+            if (display.isNotificationActive())
+            {
+                display.acknowledgeNotification();
+                Serial.println("Steering: OK short press → Acknowledge notification");
+            }
+            else if (display.isDoorViewVisible())
             {
                 display.acknowledgeDoors();
                 Serial.println("Steering: OK short press → Acknowledge doors");
@@ -295,7 +300,11 @@ void loop()
 
             if (buttons.isConfirmPressed())
             {
-                if (display.isDoorViewVisible())
+                if (display.isNotificationActive())
+                {
+                    display.acknowledgeNotification();
+                }
+                else if (display.isDoorViewVisible())
                 {
                     display.acknowledgeDoors();
                     Serial.println("GPIO: CONFIRM → Acknowledge doors");

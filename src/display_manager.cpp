@@ -111,6 +111,9 @@ void DisplayManager::begin()
     // Limited screen: same position as full screen for consistency
     _buildDoorView(_scrLimited, 102, 40, &_doorViewLim, _imgDoorLim);
 
+    // Notification overlay — built last so it is z-ordered above door views
+    _buildNotificationOverlay();
+
     lv_scr_load(_scrFull);
     lv_timer_handler();
     Serial.println("✓ Display initialised");
@@ -726,6 +729,7 @@ void DisplayManager::_updateFull(VehicleData &data)
     _updateOutsideTemp(data);
     _updateCruiseOdo(data);
     _updateTripOdo(data);
+    _updateNotifications(data);
 }
 
 // ============================================================
@@ -1268,6 +1272,14 @@ void DisplayManager::_handleModeChange(DisplayMode newMode)
 {
     Serial.printf("Display mode: %d → %d\n", (int)_currentMode, (int)newMode);
     _currentMode = newMode;
+    if (newMode == DisplayMode::OFF)
+    {
+        // Clear any pending notifications when display turns off
+        _notifQueued = 0;
+        _notifActive = false;
+        if (_notifOverlay)
+            lv_obj_add_flag(_notifOverlay, LV_OBJ_FLAG_HIDDEN);
+    }
     if (newMode != DisplayMode::OFF)
         _resetDirtyState();
 }
@@ -1316,6 +1328,121 @@ void DisplayManager::acknowledgeDoors()
     lv_obj_add_flag(_doorViewLim, LV_OBJ_FLAG_HIDDEN);
     _lastCenterMode = -1; // force centre-data redraw
     Serial.println("Door status acknowledged");
+}
+
+// ============================================================
+//  _buildNotificationOverlay
+//  Creates a solid overlay over the centre area for Motor_5
+//  warning messages.  Z-ordered above door views (built last).
+// ============================================================
+void DisplayManager::_buildNotificationOverlay()
+{
+    _notifOverlay = lv_obj_create(_scrFull);
+    lv_obj_set_size(_notifOverlay, 320, 315);
+    lv_obj_set_pos(_notifOverlay, 0, 70);
+    lv_obj_set_style_bg_color(_notifOverlay, lv_color_hex(COLOR_BG), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(_notifOverlay, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_border_width(_notifOverlay, 0, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(_notifOverlay, 0, LV_PART_MAIN);
+    lv_obj_set_style_radius(_notifOverlay, 0, LV_PART_MAIN);
+    lv_obj_add_flag(_notifOverlay, LV_OBJ_FLAG_HIDDEN);
+
+    _notifLabel = lv_label_create(_notifOverlay);
+    lv_obj_set_style_text_font(_notifLabel, &google_sans_20, LV_PART_MAIN);
+    lv_obj_set_style_text_color(_notifLabel, lv_color_hex(COLOR_CAUTION), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(_notifLabel, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_width(_notifLabel, 280);
+    lv_obj_set_style_text_align(_notifLabel, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+    lv_label_set_long_mode(_notifLabel, LV_LABEL_LONG_WRAP);
+    lv_obj_set_pos(_notifLabel, 20, 135); // vertically centred in 315 px
+    lv_label_set_text(_notifLabel, "");
+}
+
+// ============================================================
+//  _updateNotifications
+//  Detects rising edges on Motor_5 warning flags, queues them,
+//  and auto-dismisses after NOTIF_DURATION_MS.
+// ============================================================
+void DisplayManager::_updateNotifications(VehicleData &data)
+{
+    bool tde = data.warning_tde_text;
+    bool motor12 = data.warning_motortext1 || data.warning_motortext2;
+    bool motor3 = data.warning_motortext3;
+
+    // Detect rising edges → add to queue (bitmask prevents duplicates)
+    if (tde && !_prevWarnTde)
+        _notifQueued |= 0x01;
+    if (motor12 && !_prevWarnMotor12)
+        _notifQueued |= 0x02;
+    if (motor3 && !_prevWarnMotor3)
+        _notifQueued |= 0x04;
+
+    _prevWarnTde = tde;
+    _prevWarnMotor12 = motor12;
+    _prevWarnMotor3 = motor3;
+
+    // Auto-dismiss current notification after 3 seconds
+    if (_notifActive && (millis() - _notifStartMs >= NOTIF_DURATION_MS))
+        _showNextNotification();
+
+    // Start showing if something is queued and nothing is active
+    if (!_notifActive && _notifQueued != 0)
+        _showNextNotification();
+}
+
+// ============================================================
+//  _showNextNotification
+//  Clears the current notification and shows the next queued
+//  one, or hides the overlay if the queue is empty.
+// ============================================================
+void DisplayManager::_showNextNotification()
+{
+    static const char *const kNotifTexts[3] = {
+        "Tankdeckel prüfen.",          // bit 0: TDE_Text
+        "Motorstörung.",               // bit 1: Motortext1/2
+        "Störung im Kraftstoffsystem." // bit 2: Motortext3
+    };
+
+    // Dequeue the notification that just finished
+    if (_notifActive)
+    {
+        _notifQueued &= ~(1u << _notifCurrent);
+        _notifActive = false;
+    }
+
+    if (_notifQueued == 0)
+    {
+        lv_obj_add_flag(_notifOverlay, LV_OBJ_FLAG_HIDDEN);
+        _lastCenterMode = -1; // force centre-data redraw
+        return;
+    }
+
+    // Pick the first pending message
+    for (int i = 0; i < 3; i++)
+    {
+        if (_notifQueued & (1u << i))
+        {
+            _notifCurrent = i;
+            break;
+        }
+    }
+
+    _notifActive = true;
+    _notifStartMs = millis();
+    lv_label_set_text(_notifLabel, kNotifTexts[_notifCurrent]);
+    lv_obj_clear_flag(_notifOverlay, LV_OBJ_FLAG_HIDDEN);
+    Serial.printf("Notification: %s\n", kNotifTexts[_notifCurrent]);
+}
+
+// ============================================================
+//  acknowledgeNotification — dismiss current message on OK press
+// ============================================================
+void DisplayManager::acknowledgeNotification()
+{
+    if (!_notifActive)
+        return;
+    _showNextNotification();
+    Serial.println("Notification acknowledged");
 }
 
 // ============================================================
