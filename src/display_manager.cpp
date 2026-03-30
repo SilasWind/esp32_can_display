@@ -329,7 +329,7 @@ void DisplayManager::_buildFullScreen()
     lv_obj_set_style_text_font(_lblCruiseOdo, &lv_font_montserrat_24, LV_PART_MAIN);
     lv_obj_set_style_text_color(_lblCruiseOdo, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblCruiseOdo, LV_OPA_TRANSP, LV_PART_MAIN);
-    lv_obj_set_pos(_lblCruiseOdo, 10, 450);
+    lv_obj_set_pos(_lblCruiseOdo, 10, 447);
     lv_label_set_text(_lblCruiseOdo, "");
 
     // Trip ODO (bottom-right, right-aligned)
@@ -1120,13 +1120,13 @@ void DisplayManager::_updateCruiseOdo(VehicleData &data)
     {
         float mult = (data.speed > 5.0f) ? data.displayed_speed / data.speed : 1.075f;
         snprintf(buf, sizeof(buf), "%.0f km/h", cruise * mult);
-        lv_obj_set_pos(_lblCruiseOdo, 38, 450);
+        lv_obj_set_pos(_lblCruiseOdo, 38, 447);
         lv_obj_set_style_text_color(_lblCruiseOdo, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
         lv_obj_clear_flag(_lblCruiseIcon, LV_OBJ_FLAG_HIDDEN);
     }
     else
     {
-        lv_obj_set_pos(_lblCruiseOdo, 10, 450);
+        lv_obj_set_pos(_lblCruiseOdo, 10, 447);
         lv_obj_add_flag(_lblCruiseIcon, LV_OBJ_FLAG_HIDDEN);
         if (data.odometer == 0)
         {
