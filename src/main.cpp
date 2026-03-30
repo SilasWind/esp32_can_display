@@ -2,8 +2,7 @@
 #include "can_parser.h"
 #include "display_manager.h"
 #include <esp_wifi.h>
-#include <BleKeyboard.h>
-#include <NimBLEDevice.h>
+#include <esp_bt.h>
 
 // Debug mode - enables GPIO button fallback (for testing without car)
 // #define DEBUG_MODE
@@ -30,7 +29,6 @@
 // Create objects
 CANParser canParser;
 DisplayManager display;
-BleKeyboard bleKeyboard("VW Media Remote", "ESP32", 100);
 
 #ifdef DEBUG_MODE
 ButtonManager buttons;
@@ -47,26 +45,15 @@ bool okLongPressHandled = false;
 bool okShortPressHandled = false;
 const unsigned long OK_LONG_PRESS_MS = 2000; // 2 seconds
 
-// Long press detection for MENU UP/DOWN (short = cycle data, long = media skip)
-unsigned long menuUpPressTime = 0;
-bool menuUpLongPressHandled = false;
-unsigned long menuDownPressTime = 0;
-bool menuDownLongPressHandled = false;
-const unsigned long MEDIA_LONG_PRESS_MS = 800; // 800ms hold → media skip
-
-// BLE connection state caching (reduces polling overhead)
-bool bleConnectedCached = false;
-unsigned long lastBleCheckTime = 0;
-const unsigned long BLE_CHECK_INTERVAL_MS = 2000; // Check BLE connection every 2 seconds (BLE can block during state changes)
-
 void setup()
 {
     Serial.begin(115200);
 
-    // Disable WiFi to save power (BLE is used for media control)
+    // Disable WiFi and Bluetooth to save power
     esp_wifi_stop();
     esp_wifi_deinit();
-    Serial.println("✓ WiFi disabled for power saving (BLE active for media control)");
+    esp_bt_controller_disable();
+    Serial.println("✓ WiFi and Bluetooth disabled for power saving");
 
     // Start at high CPU frequency for initialization
     setCpuFrequencyMhz(CPU_FREQ_HIGH);
@@ -91,11 +78,6 @@ void setup()
     canParser.begin();
 
     // canParser.enableLogging();
-
-    // Initialize BLE HID media remote (phone pairs via Bluetooth settings)
-    Serial.println("Initializing BLE media remote...");
-    bleKeyboard.begin();
-    Serial.println("BLE advertising as 'VW Media Remote'");
 
     Serial.println("Setup complete!");
     Serial.println("Backlight: 100% (default)");
@@ -228,50 +210,32 @@ void loop()
             }
         }
 
-        // Handle MENU UP short press (data cycle) on release — only if long press didn't fire
+        // Handle MENU UP press (data cycle) on release
         if (lastSteeringButton == SW_BTN_MENU_UP &&
-            menuUpPressTime > 0 &&
-            !menuUpLongPressHandled &&
             !display.isMenuActive())
         {
             display.cycleCenterDataUp();
-            Serial.println("Steering: MENU_UP short press → Next data mode");
+            Serial.println("Steering: MENU_UP → Next data mode");
         }
 
-        // Handle MENU DOWN short press (data cycle) on release — only if long press didn't fire
+        // Handle MENU DOWN press (data cycle) on release
         if (lastSteeringButton == SW_BTN_MENU_DOWN &&
-            menuDownPressTime > 0 &&
-            !menuDownLongPressHandled &&
             !display.isMenuActive())
         {
             display.cycleCenterDataDown();
-            Serial.println("Steering: MENU_DOWN short press → Previous data mode");
+            Serial.println("Steering: MENU_DOWN → Previous data mode");
         }
 
         lastSteeringButton = SW_BTN_NO_BUTTON;
         okButtonPressTime = 0;
         okLongPressHandled = false;
         okShortPressHandled = false;
-        menuUpPressTime = 0;
-        menuUpLongPressHandled = false;
-        menuDownPressTime = 0;
-        menuDownLongPressHandled = false;
     }
 
     // Track OK button press time for long press detection
     if (data.steering_button == SW_BTN_OK && okButtonPressTime == 0)
     {
         okButtonPressTime = currentTime;
-    }
-
-    // Track MENU UP/DOWN press time for long press detection (media skip)
-    if (data.steering_button == SW_BTN_MENU_UP && menuUpPressTime == 0)
-    {
-        menuUpPressTime = currentTime;
-    }
-    if (data.steering_button == SW_BTN_MENU_DOWN && menuDownPressTime == 0)
-    {
-        menuDownPressTime = currentTime;
     }
 
     // Handle OK long press (2 seconds) for trip reset
@@ -284,35 +248,6 @@ void loop()
         okLongPressHandled = true;
         okShortPressHandled = true; // Prevent short press from triggering on release
         Serial.printf("Steering: OK long press (2s) → Trip %d reset!\n", display.getSelectedTrip());
-    }
-
-    // Handle MENU_UP long press (800ms) → next track via BLE
-    // Only fires in FULL mode (ignition on), not while in the settings menu
-    if (data.steering_button == SW_BTN_MENU_UP &&
-        menuUpPressTime > 0 &&
-        !menuUpLongPressHandled &&
-        !display.isMenuActive() &&
-        data.ignition_on &&
-        bleConnectedCached &&
-        (currentTime - menuUpPressTime) >= MEDIA_LONG_PRESS_MS)
-    {
-        bleKeyboard.write(KEY_MEDIA_NEXT_TRACK);
-        menuUpLongPressHandled = true;
-        Serial.println("Steering: MENU_UP long press (800ms) → Next track");
-    }
-
-    // Handle MENU_DOWN long press (800ms) → previous track via BLE
-    if (data.steering_button == SW_BTN_MENU_DOWN &&
-        menuDownPressTime > 0 &&
-        !menuDownLongPressHandled &&
-        !display.isMenuActive() &&
-        data.ignition_on &&
-        bleConnectedCached &&
-        (currentTime - menuDownPressTime) >= MEDIA_LONG_PRESS_MS)
-    {
-        bleKeyboard.write(KEY_MEDIA_PREVIOUS_TRACK);
-        menuDownLongPressHandled = true;
-        Serial.println("Steering: MENU_DOWN long press (800ms) → Previous track");
     }
 
 #ifdef DEBUG_MODE
@@ -390,23 +325,16 @@ void loop()
     {
         if (currentMode == DisplayManager::DisplayMode::OFF)
         {
-            // Screen off: reduce CPU to minimum and stop BLE advertising
+            // Screen off: reduce CPU to minimum
             setCpuFrequencyMhz(CPU_FREQ_LOW);
             canParser.setMaxMessagesPerUpdate(8);
-            NimBLEDevice::getAdvertising()->stop();
-            Serial.printf("Power save: CPU → %d MHz, CAN → 8 msg/update, BLE advertising stopped (screen OFF)\n", getCpuFrequencyMhz());
+            Serial.printf("Power save: CPU → %d MHz, CAN → 8 msg/update (screen OFF)\n", getCpuFrequencyMhz());
         }
         else if (currentMode == DisplayManager::DisplayMode::LIMITED)
         {
             // Limited mode: use low CPU frequency
             setCpuFrequencyMhz(CPU_FREQ_LOW);
             canParser.setMaxMessagesPerUpdate(16);
-            // Resume BLE advertising when coming out of OFF so phone can auto-reconnect
-            if (lastDisplayMode == DisplayManager::DisplayMode::OFF)
-            {
-                NimBLEDevice::getAdvertising()->start();
-                Serial.println("BLE advertising resumed (phone will reconnect)");
-            }
             Serial.printf("Power save: CPU → %d MHz, CAN → 16 msg/update (screen LIMITED)\n", getCpuFrequencyMhz());
         }
         else // FULL mode
@@ -414,24 +342,9 @@ void loop()
             // Full mode: use high CPU frequency
             setCpuFrequencyMhz(CPU_FREQ_HIGH);
             canParser.setMaxMessagesPerUpdate(32);
-            // Resume BLE advertising when coming out of OFF so phone can auto-reconnect
-            if (lastDisplayMode == DisplayManager::DisplayMode::OFF)
-            {
-                NimBLEDevice::getAdvertising()->start();
-                Serial.println("BLE advertising resumed (phone will reconnect)");
-            }
             Serial.printf("Performance: CPU → %d MHz, CAN → 32 msg/update (screen FULL)\n", getCpuFrequencyMhz());
         }
         lastDisplayMode = currentMode;
-    }
-
-    // Update BLE connection state at the END of loop (after all critical operations)
-    // BLE operations can block, so we do them last to avoid interfering with CAN/display timing
-    if (currentTime - lastBleCheckTime >= BLE_CHECK_INTERVAL_MS)
-    {
-        bleConnectedCached = bleKeyboard.isConnected();
-        lastBleCheckTime = currentTime;
-        display.setBleConnected(bleConnectedCached);
     }
 
     // Add delay to reduce power consumption

@@ -67,8 +67,6 @@ public:
     void setDebugMode(bool enabled) { _debugMode = enabled; }
     bool isDebugMode() const { return _debugMode; }
 
-    void setBleConnected(bool connected) { _bleConnected = connected; }
-
     void acknowledgeDoors();
     bool isDoorViewVisible() const { return _doorViewVisible; }
 
@@ -129,7 +127,6 @@ private:
     // Footer (y=385..435)
     lv_obj_t *_lblOutsideTemp = nullptr;
     lv_obj_t *_lblSnowIcon = nullptr;
-    lv_obj_t *_lblBTIcon = nullptr;
 
     // Bottom row (y=435..480)
     lv_obj_t *_lblCruiseIcon = nullptr;
@@ -187,9 +184,6 @@ private:
     // ===== Trip =====
     uint8_t _selectedTrip = 1;
 
-    // ===== BLE =====
-    bool _bleConnected = false;
-
     // ===== Display mode =====
     DisplayMode _currentMode = DisplayMode::FULL;
     bool _debugMode = false;
@@ -212,7 +206,6 @@ private:
     float _lastOilTemp = -999;
     float _lastInstantConsumption = -999;
     float _lastAvgConsumption = -999;
-    bool _lastBleConnected = false;
     bool _lastWarnLowFuel = false;
     bool _lastWarnOil = false;
     bool _lastWarnCoolant = false;
@@ -248,7 +241,6 @@ private:
     void _updateWarnings(VehicleData &data);
     void _updateCenterData(VehicleData &data);
     void _updateOutsideTemp(VehicleData &data);
-    void _updateBTIcon();
     void _updateCruiseOdo(VehicleData &data);
     void _updateTripOdo(VehicleData &data);
     void _updateDoors(VehicleData &data, bool alwaysShow = false);

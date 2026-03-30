@@ -315,15 +315,6 @@ void DisplayManager::_buildFullScreen()
     lv_obj_set_pos(_lblOutsideTemp, 130, 395);
     lv_label_set_text(_lblOutsideTemp, "--");
 
-    // BT icon
-    _lblBTIcon = lv_label_create(_scrFull);
-    lv_obj_set_style_text_font(_lblBTIcon, &icons_24, LV_PART_MAIN);
-    lv_obj_set_style_text_color(_lblBTIcon, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(_lblBTIcon, LV_OPA_TRANSP, LV_PART_MAIN);
-    lv_obj_set_pos(_lblBTIcon, 12, 395);
-    lv_label_set_text(_lblBTIcon, "\u0030"); // U+0030 Bluetooth
-    lv_obj_add_flag(_lblBTIcon, LV_OBJ_FLAG_HIDDEN);
-
     // Cruise icon (bottom-left, shown only when cruise is active)
     _lblCruiseIcon = lv_label_create(_scrFull);
     lv_obj_set_style_text_font(_lblCruiseIcon, &icons_24, LV_PART_MAIN);
@@ -360,7 +351,7 @@ void DisplayManager::_buildLimitedScreen()
     _scrLimited = lv_obj_create(NULL);
     _applyScreenStyle(_scrLimited);
     _makeDivider(_scrLimited, 70);
-    _makeDivider(_scrLimited, 385);  // Temperature area divider (maintains consistent layout)
+    _makeDivider(_scrLimited, 385); // Temperature area divider (maintains consistent layout)
     _makeDivider(_scrLimited, 435);
 
     _lblLimTime = lv_label_create(_scrLimited);
@@ -733,7 +724,6 @@ void DisplayManager::_updateFull(VehicleData &data)
     if (!_doorViewVisible)
         _updateCenterData(data);
     _updateOutsideTemp(data);
-    _updateBTIcon();
     _updateCruiseOdo(data);
     _updateTripOdo(data);
 }
@@ -1107,20 +1097,6 @@ void DisplayManager::_updateOutsideTemp(VehicleData &data)
 }
 
 // ============================================================
-//  _updateBTIcon
-// ============================================================
-void DisplayManager::_updateBTIcon()
-{
-    if (_bleConnected == _lastBleConnected)
-        return;
-    _lastBleConnected = _bleConnected;
-    if (_bleConnected)
-        lv_obj_clear_flag(_lblBTIcon, LV_OBJ_FLAG_HIDDEN);
-    else
-        lv_obj_add_flag(_lblBTIcon, LV_OBJ_FLAG_HIDDEN);
-}
-
-// ============================================================
 //  _updateCruiseOdo
 // ============================================================
 void DisplayManager::_updateCruiseOdo(VehicleData &data)
@@ -1314,7 +1290,6 @@ void DisplayManager::_resetDirtyState(bool /*forDoors*/)
     _lastOilTemp = -999;
     _lastInstantConsumption = -999;
     _lastAvgConsumption = -999;
-    _lastBleConnected = !_bleConnected;
     _lastWarnLowFuel = !_lastWarnLowFuel;
     _lastWarnOil = !_lastWarnOil;
     _lastWarnCoolant = !_lastWarnCoolant;
