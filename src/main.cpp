@@ -5,7 +5,7 @@
 #include <esp_bt.h>
 
 // Debug mode - enables GPIO button fallback (for testing without car)
-// #define DEBUG_MODE
+#define DEBUG_MODE
 
 #ifdef DEBUG_MODE
 #include "button_manager.h"
@@ -67,7 +67,9 @@ void setup()
     // Initialize display (backlight turns on automatically at 100%)
     Serial.println("Initializing display...");
     display.begin();
-    display.setDebugMode(false);
+#ifdef DEBUG_MODE
+    display.setDebugMode(true);
+#endif
 
     // Set clock to compile-time (= upload time) automatically
     display.setTime(BUILD_HOUR, BUILD_MIN);

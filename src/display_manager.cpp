@@ -303,19 +303,19 @@ void DisplayManager::_buildFullScreen()
 
     // Snowflake icon
     _lblSnowIcon = lv_label_create(_scrFull);
-    lv_obj_set_style_text_font(_lblSnowIcon, &icons_24, LV_PART_MAIN);
+    lv_obj_set_style_text_font(_lblSnowIcon, &icons_32, LV_PART_MAIN);
     lv_obj_set_style_text_color(_lblSnowIcon, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblSnowIcon, LV_OPA_TRANSP, LV_PART_MAIN);
-    lv_obj_set_pos(_lblSnowIcon, 100, 395);
+    lv_obj_set_pos(_lblSnowIcon, 92, 392);
     lv_label_set_text(_lblSnowIcon, "\u002A"); // U+002A
     lv_obj_add_flag(_lblSnowIcon, LV_OBJ_FLAG_HIDDEN);
 
     // Outside temperature
     _lblOutsideTemp = lv_label_create(_scrFull);
-    lv_obj_set_style_text_font(_lblOutsideTemp, &lv_font_montserrat_24, LV_PART_MAIN);
+    lv_obj_set_style_text_font(_lblOutsideTemp, &lv_font_montserrat_32, LV_PART_MAIN);
     lv_obj_set_style_text_color(_lblOutsideTemp, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblOutsideTemp, LV_OPA_TRANSP, LV_PART_MAIN);
-    lv_obj_set_pos(_lblOutsideTemp, 130, 395);
+    lv_obj_set_pos(_lblOutsideTemp, 130, 392);
     lv_label_set_text(_lblOutsideTemp, "--");
 
     // Cruise icon (bottom-left, shown only when cruise is active)
