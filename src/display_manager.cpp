@@ -214,7 +214,7 @@ void DisplayManager::_buildFullScreen()
 
     // Trip indicator
     _lblTripIndicator = lv_label_create(_centerCont);
-    lv_obj_set_style_text_font(_lblTripIndicator, &google_sans_20, LV_PART_MAIN);
+    lv_obj_set_style_text_font(_lblTripIndicator, &lv_font_montserrat_24, LV_PART_MAIN);
     lv_obj_set_style_text_color(_lblTripIndicator, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblTripIndicator, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_pos(_lblTripIndicator, 26, 17);
@@ -223,7 +223,7 @@ void DisplayManager::_buildFullScreen()
 
     // Big centre value  (original y=170 → 99)
     _lblCenterValue = lv_label_create(_centerCont);
-    lv_obj_set_style_text_font(_lblCenterValue, &google_sans_96, LV_PART_MAIN);
+    lv_obj_set_style_text_font(_lblCenterValue, &google_sans_110, LV_PART_MAIN);
     lv_obj_set_style_text_color(_lblCenterValue, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblCenterValue, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_width(_lblCenterValue, 300);
@@ -562,9 +562,10 @@ void DisplayManager::_updateDoors(VehicleData &data, bool alwaysShow)
     }
     else
     {
-        // Hide door containers, force centre-data refresh
+        // Hide door containers, restore centre-data widgets and force refresh
         lv_obj_add_flag(_doorViewFull, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(_doorViewLim, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(_lblPageTitle, LV_OBJ_FLAG_HIDDEN);
         _lastCenterMode = -1;
     }
 }

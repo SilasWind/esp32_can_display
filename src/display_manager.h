@@ -14,7 +14,7 @@
 LV_FONT_DECLARE(icons_24);
 LV_FONT_DECLARE(icons_32);
 LV_FONT_DECLARE(google_sans_20);
-LV_FONT_DECLARE(google_sans_96);
+LV_FONT_DECLARE(google_sans_110);
 
 class DisplayManager
 {
