@@ -215,7 +215,7 @@ void DisplayManager::_buildFullScreen()
     // Trip indicator
     _lblTripIndicator = lv_label_create(_centerCont);
     lv_obj_set_style_text_font(_lblTripIndicator, &google_sans_20, LV_PART_MAIN);
-    lv_obj_set_style_text_color(_lblTripIndicator, lv_color_hex(COLOR_TEXT_MUTED), LV_PART_MAIN);
+    lv_obj_set_style_text_color(_lblTripIndicator, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblTripIndicator, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_pos(_lblTripIndicator, 26, 17);
     lv_label_set_text(_lblTripIndicator, "");
@@ -245,15 +245,15 @@ void DisplayManager::_buildFullScreen()
 
     // Fuel level (DTE page)  (original y=318/320 → 247/249)
     _lblCenterFuelIcon = lv_label_create(_centerCont);
-    lv_obj_set_style_text_font(_lblCenterFuelIcon, &icons_24, LV_PART_MAIN);
+    lv_obj_set_style_text_font(_lblCenterFuelIcon, &icons_32, LV_PART_MAIN);
     lv_obj_set_style_text_color(_lblCenterFuelIcon, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblCenterFuelIcon, LV_OPA_TRANSP, LV_PART_MAIN);
-    lv_obj_set_pos(_lblCenterFuelIcon, 110, 247);
+    lv_obj_set_pos(_lblCenterFuelIcon, 105, 250);
     lv_label_set_text(_lblCenterFuelIcon, "\x21");
     lv_obj_add_flag(_lblCenterFuelIcon, LV_OBJ_FLAG_HIDDEN);
 
     _lblCenterFuel = lv_label_create(_centerCont);
-    lv_obj_set_style_text_font(_lblCenterFuel, &lv_font_montserrat_18, LV_PART_MAIN);
+    lv_obj_set_style_text_font(_lblCenterFuel, &lv_font_montserrat_32, LV_PART_MAIN);
     lv_obj_set_style_text_color(_lblCenterFuel, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblCenterFuel, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_width(_lblCenterFuel, 160);
@@ -1537,8 +1537,8 @@ void DisplayManager::setNightBrightness(int level)
 // ============================================================
 void DisplayManager::setTime(int hours, int minutes)
 {
-    int64_t desired = (int64_t)(hours * 3600 + minutes * 60) * 1000000LL;
-    _timeOffsetUs = desired - esp_timer_get_time();
+    int64_t desired = (int64_t)(hours * 3600 + minutes * 60) * 1000LL;
+    _timeOffsetMs = desired - (int64_t)millis();
     _lastHours = -1;
     _lastMinutes = -1;
 }

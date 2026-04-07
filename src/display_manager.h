@@ -178,7 +178,7 @@ private:
     static constexpr int PWM_RESOLUTION = 8;
 
     // ===== Timekeeping =====
-    int64_t _timeOffsetUs = 0;
+    int64_t _timeOffsetMs = 0;
 
     // ===== Center page =====
     static constexpr uint8_t NUM_CENTER_PAGES = 5;
@@ -276,7 +276,7 @@ private:
     void _fillDemoData(VehicleData &data);
 
     // ===== Helpers =====
-    int64_t _clockMs() const { return (esp_timer_get_time() + _timeOffsetUs) / 1000LL; }
+    int64_t _clockMs() const { return (int64_t)millis() + _timeOffsetMs; }
     static uint8_t _packDoorState(const VehicleData &data);
     void _buildDoorView(lv_obj_t *scr, int imgX, int imgY, lv_obj_t **outView, lv_obj_t **outImgs);
     void _applyBrightness(int val);
