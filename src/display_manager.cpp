@@ -866,8 +866,8 @@ void DisplayManager::_updateCenterData(VehicleData &data)
         lv_anim_set_var(&a, _centerCont);
         lv_anim_set_exec_cb(&a, _centerContYAnimCb);
         lv_anim_set_values(&a, startY, 0);
-        lv_anim_set_time(&a, 200);
-        lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+        lv_anim_set_time(&a, 150);
+        lv_anim_set_path_cb(&a, lv_anim_path_linear);
         lv_anim_start(&a);
         _centerPageDir = 0;
     }
@@ -1561,13 +1561,13 @@ void DisplayManager::toggleMenu()
         _lastMenuSelection = -1;
         _lastAdjustingValue = false;
         _lastAdjustingTimeField = -1;
-        lv_scr_load_anim(_scrMenu, LV_SCR_LOAD_ANIM_OVER_LEFT, 250, 0, false);
+        lv_scr_load_anim(_scrMenu, LV_SCR_LOAD_ANIM_OVER_LEFT, 150, 0, false);
     }
     else
     {
         _adjustingValue = false;
         _resetDirtyState();
-        lv_scr_load_anim(_scrFull, LV_SCR_LOAD_ANIM_OVER_RIGHT, 250, 0, false);
+        lv_scr_load_anim(_scrFull, LV_SCR_LOAD_ANIM_OVER_RIGHT, 150, 0, false);
     }
 }
 

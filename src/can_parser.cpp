@@ -165,9 +165,6 @@ void CANParser::reinitializeTWAI()
         Serial.println("✗ Failed to uninstall CAN driver");
     }
 
-    // Small delay to allow hardware to reset
-    delay(100);
-
     // Reconfigure and reinstall TWAI driver
     twai_general_config_t g_config = TWAI_GENERAL_CONFIG_DEFAULT(
         CAN_TX_PIN,
@@ -203,6 +200,22 @@ void CANParser::update()
 {
     // Check for network sync loss (no messages for NETWORK_SYNC_TIMEOUT)
     unsigned long now = millis();
+
+    // Detect TWAI bus-off immediately (caused by CAN bus transients during ignition cycling)
+    // Bus-off means the hardware has given up transmitting — it won't recover on its own.
+    // Check this before the timeout check so recovery happens in milliseconds, not 7 seconds.
+    twai_status_info_t twai_status;
+    if (twai_get_status_info(&twai_status) == ESP_OK &&
+        twai_status.state == TWAI_STATE_BUS_OFF)
+    {
+        Serial.println("⚠ TWAI bus-off detected - reinitializing immediately");
+        network_synced = false;
+        data.last_can_message_time = 0; // Prevent stale timestamp from delaying rediscovery
+        reinitializeTWAI();
+        last_sync_check_time = now;
+        return;
+    }
+
     if (network_synced && data.last_can_message_time > 0 &&
         (now - data.last_can_message_time) > NETWORK_SYNC_TIMEOUT)
     {
