@@ -34,7 +34,14 @@ void DisplayManager::_lvglFlush(lv_disp_drv_t *drv, const lv_area_t *area, lv_co
 // ============================================================
 void DisplayManager::_lvglTickCb(void * /*arg*/)
 {
-    lv_tick_inc(1);
+    static uint32_t lastUs = 0;
+    uint32_t now = (uint32_t)(esp_timer_get_time());
+    uint32_t elapsed = (now - lastUs) / 1000; // µs → ms
+    if (elapsed > 0)
+    {
+        lv_tick_inc(elapsed);
+        lastUs = now;
+    }
 }
 
 // ============================================================
