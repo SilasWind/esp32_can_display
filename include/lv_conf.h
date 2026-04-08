@@ -20,8 +20,11 @@
 /*=========================
    MEMORY SETTINGS
  *=========================*/
-#define LV_MEM_CUSTOM 0
-#define LV_MEM_SIZE (96U * 1024U)
+#define LV_MEM_CUSTOM 1
+#define LV_MEM_CUSTOM_INCLUDE <stdlib.h>
+#define LV_MEM_CUSTOM_ALLOC malloc
+#define LV_MEM_CUSTOM_FREE free
+#define LV_MEM_CUSTOM_REALLOC realloc
 #define LV_MEM_ATTR
 #define LV_MEM_ADR 0
 #define LV_MEM_AUTO_DEFRAG 1
@@ -184,7 +187,7 @@
 #define LV_USE_LABEL 1
 #define LV_LABEL_TEXT_SELECTION 0
 #define LV_LABEL_LONG_TXT_HINT 0
-#define LV_USE_LINE 1
+#define LV_USE_LINE 0
 #define LV_USE_ROLLER 0
 #define LV_USE_SLIDER 0
 #define LV_USE_SWITCH 0
