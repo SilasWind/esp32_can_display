@@ -21,7 +21,7 @@
    MEMORY SETTINGS
  *=========================*/
 #define LV_MEM_CUSTOM 0
-#define LV_MEM_SIZE (32U * 1024U)
+#define LV_MEM_SIZE (96U * 1024U)
 #define LV_MEM_ATTR
 #define LV_MEM_ADR 0
 #define LV_MEM_AUTO_DEFRAG 1

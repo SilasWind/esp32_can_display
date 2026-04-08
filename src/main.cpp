@@ -71,10 +71,6 @@ void setup()
     display.setDebugMode(true);
 #endif
 
-    // Set clock to compile-time (= upload time) automatically
-    display.setTime(BUILD_HOUR, BUILD_MIN);
-    Serial.printf("✓ Time initialized to build time: %02d:%02d\n", BUILD_HOUR, BUILD_MIN);
-
     // Initialize CAN
     Serial.println("Initializing CAN...");
     canParser.begin();
