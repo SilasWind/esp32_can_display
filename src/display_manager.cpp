@@ -593,12 +593,24 @@ void DisplayManager::_fillDemoData(VehicleData &data)
     data.dimming_level = 100;
 
     // Doors: staggered 2-second open windows within an 8 s cycle
-    // data.door_driver = (fmodf(t, 8.0f) < 2.0f);
-    // data.door_passenger = (fmodf(t + 2.0f, 8.0f) < 2.0f);
-    // data.door_rear_left = (fmodf(t + 4.0f, 8.0f) < 2.0f);
-    // data.door_rear_right = (fmodf(t + 6.0f, 8.0f) < 2.0f);
-    // data.door_hood = (fmodf(t + 1.0f, 16.0f) < 2.0f);
-    // data.door_trunk = (fmodf(t + 9.0f, 16.0f) < 2.0f);
+    if (millis() < 5000UL)
+    {
+        data.door_driver = (fmodf(t, 8.0f) < 2.0f);
+        data.door_passenger = (fmodf(t + 2.0f, 8.0f) < 2.0f);
+        data.door_rear_left = (fmodf(t + 4.0f, 8.0f) < 2.0f);
+        data.door_rear_right = (fmodf(t + 6.0f, 8.0f) < 2.0f);
+        data.door_hood = (fmodf(t + 1.0f, 16.0f) < 2.0f);
+        data.door_trunk = (fmodf(t + 9.0f, 16.0f) < 2.0f);
+    }
+    else
+    {
+        data.door_driver = false;
+        data.door_passenger = false;
+        data.door_rear_left = false;
+        data.door_rear_right = false;
+        data.door_hood = false;
+        data.door_trunk = false;
+    }
 
     // Speed: 0..200 km/h, 20 s period
     data.speed = 100.0f + 100.0f * sinf(t * (2.0f * (float)M_PI / 20.0f));
