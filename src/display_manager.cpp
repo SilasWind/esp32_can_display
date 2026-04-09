@@ -179,6 +179,10 @@ void DisplayManager::_buildFullScreen()
         lv_obj_set_style_bg_opa(l, LV_OPA_TRANSP, LV_PART_MAIN);
         lv_obj_set_pos(l, x, warnY);
         lv_label_set_text_static(l, "");
+        lv_obj_add_flag(l, LV_OBJ_FLAG_HIDDEN);
+        return l;
+    };
+    _lblWarnOil = makeWarn(warnX0);
     _lblWarnCoolant = makeWarn(warnX0 + warnGap);
     _lblWarnWasher = makeWarn(warnX0 + warnGap * 2);
     _lblWarnFuel = makeWarn(warnX0 + warnGap * 3);
