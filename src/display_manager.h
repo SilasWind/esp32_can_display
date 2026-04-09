@@ -223,10 +223,10 @@ private:
     float _lastOilTemp = -999;
     float _lastInstantConsumption = -999;
     float _lastAvgConsumption = -999;
-    bool _lastWarnLowFuel = false;
-    bool _lastWarnOil = false;
-    bool _lastWarnCoolant = false;
-    bool _lastWarnWasher = false;
+    int8_t _lastWarnLowFuel = -1;
+    int8_t _lastWarnOil = -1;
+    int8_t _lastWarnCoolant = -1;
+    int8_t _lastWarnWasher = -1;
     uint8_t _lastWarnBrake = 0;
     uint8_t _lastSelectedTrip = 1;
     uint8_t _lastDoorState = 0xFF;      // bits: 0=FL,1=FR,2=RL,3=RR,4=Hood,5=Trunk
