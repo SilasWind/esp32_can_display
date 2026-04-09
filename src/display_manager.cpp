@@ -991,16 +991,12 @@ void DisplayManager::_updateCenterData(VehicleData &data)
 
         if (modeChanged || tripChanged || avgChg)
         {
+            char buf[16];
             if (trip.average_consumption < 0.1f)
-            {
-                lv_label_set_text_static(_lblVal1, "--");
-            }
+                snprintf(buf, sizeof(buf), "--");
             else
-            {
-                char buf[16];
                 snprintf(buf, sizeof(buf), "%.1f", trip.average_consumption);
-                lv_label_set_text(_lblVal1, buf);
-            }
+            lv_label_set_text(_lblVal1, buf);
             _lastAvgConsumption = trip.average_consumption;
         }
         if (modeChanged || tripChanged || instChg)
@@ -1009,16 +1005,12 @@ void DisplayManager::_updateCenterData(VehicleData &data)
             bool isNegative = (d < 0);
             if (isNegative)
                 d = -d;
+            char buf[16];
             if (d < 0.1f)
-            {
-                lv_label_set_text_static(_lblVal2, "--");
-            }
+                snprintf(buf, sizeof(buf), "--");
             else
-            {
-                char buf[16];
                 snprintf(buf, sizeof(buf), "%.1f", d);
-                lv_label_set_text(_lblVal2, buf);
-            }
+            lv_label_set_text(_lblVal2, buf);
             // Only update unit label if sign changed (l/h vs l/100km)
             if (modeChanged || tripChanged || (isNegative != _lastInstantConsumptionNegative))
             {
@@ -1045,30 +1037,22 @@ void DisplayManager::_updateCenterData(VehicleData &data)
         }
         if (modeChanged || fabsf(data.coolant_temp - _lastCoolantTemp) > 0.5f)
         {
+            char buf[16];
             if (data.coolant_temp < -20.0f)
-            {
-                lv_label_set_text_static(_lblVal1, "--");
-            }
+                snprintf(buf, sizeof(buf), "--");
             else
-            {
-                char buf[16];
                 snprintf(buf, sizeof(buf), "%.0f\xc2\xb0\x43", data.coolant_temp);
-                lv_label_set_text(_lblVal1, buf);
-            }
+            lv_label_set_text(_lblVal1, buf);
             _lastCoolantTemp = data.coolant_temp;
         }
         if (modeChanged || fabsf(data.oil_temp - _lastOilTemp) > 0.5f)
         {
+            char buf[16];
             if (data.oil_temp < -20.0f)
-            {
-                lv_label_set_text_static(_lblVal2, "--");
-            }
+                snprintf(buf, sizeof(buf), "--");
             else
-            {
-                char buf[16];
                 snprintf(buf, sizeof(buf), "%.0f\xc2\xb0\x43", data.oil_temp);
-                lv_label_set_text(_lblVal2, buf);
-            }
+            lv_label_set_text(_lblVal2, buf);
             _lastOilTemp = data.oil_temp;
         }
         break;
@@ -1128,16 +1112,12 @@ void DisplayManager::_updateOutsideTemp(VehicleData &data)
     else
         lv_obj_add_flag(_lblSnowIcon, LV_OBJ_FLAG_HIDDEN);
 
+    char buf[16];
     if (data.outside_temp > 50.0f)
-    {
-        lv_label_set_text_static(_lblOutsideTemp, "--");
-    }
+        snprintf(buf, sizeof(buf), "--");
     else
-    {
-        char buf[16];
         snprintf(buf, sizeof(buf), "%.1f\xc2\xb0\x43", data.outside_temp);
-        lv_label_set_text(_lblOutsideTemp, buf);
-    }
+    lv_label_set_text(_lblOutsideTemp, buf);
 }
 
 // ============================================================
@@ -1159,15 +1139,14 @@ void DisplayManager::_updateCruiseOdo(VehicleData &data)
     _lastCruiseSpeed = cruise;
     _lastOdometer = data.odometer;
 
+    char buf[24];
     if (cruiseActive)
     {
-        char buf[24];
         float mult = (data.speed > 5.0f) ? data.displayed_speed / data.speed : 1.075f;
         snprintf(buf, sizeof(buf), "%.0f km/h", cruise * mult);
         lv_obj_set_pos(_lblCruiseOdo, 38, 447);
         lv_obj_set_style_text_color(_lblCruiseOdo, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
         lv_obj_clear_flag(_lblCruiseIcon, LV_OBJ_FLAG_HIDDEN);
-        lv_label_set_text(_lblCruiseOdo, buf);
     }
     else
     {
@@ -1175,17 +1154,16 @@ void DisplayManager::_updateCruiseOdo(VehicleData &data)
         lv_obj_add_flag(_lblCruiseIcon, LV_OBJ_FLAG_HIDDEN);
         if (data.odometer == 0)
         {
+            snprintf(buf, sizeof(buf), "-- km");
             lv_obj_set_style_text_color(_lblCruiseOdo, lv_color_hex(COLOR_TEXT_MUTED), LV_PART_MAIN);
-            lv_label_set_text_static(_lblCruiseOdo, "-- km");
         }
         else
         {
-            char buf[24];
             snprintf(buf, sizeof(buf), "%lu km", (unsigned long)data.odometer);
             lv_obj_set_style_text_color(_lblCruiseOdo, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
-            lv_label_set_text(_lblCruiseOdo, buf);
         }
     }
+    lv_label_set_text(_lblCruiseOdo, buf);
 }
 
 // ============================================================
@@ -1212,18 +1190,18 @@ void DisplayManager::_updateLimited(VehicleData &data)
     if (data.odometer != _lastOdometer)
     {
         _lastOdometer = data.odometer;
+        char buf[20];
         if (data.odometer == 0)
         {
+            snprintf(buf, sizeof(buf), "-- km");
             lv_obj_set_style_text_color(_lblLimOdo, lv_color_hex(COLOR_TEXT_MUTED), LV_PART_MAIN);
-            lv_label_set_text_static(_lblLimOdo, "-- km");
         }
         else
         {
-            char buf[20];
             snprintf(buf, sizeof(buf), "%lu km", (unsigned long)data.odometer);
             lv_obj_set_style_text_color(_lblLimOdo, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
-            lv_label_set_text(_lblLimOdo, buf);
         }
+        lv_label_set_text(_lblLimOdo, buf);
     }
 
     if (fabsf(data.trip2.distance - _lastTripDistance) >= 0.05f)
