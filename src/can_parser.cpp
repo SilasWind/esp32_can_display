@@ -376,13 +376,14 @@ void CANParser::update()
     else
     {
         // Engine not running: reset trip update timers to prevent time jump when engine starts
-        trip1_last_update = millis();
-        trip2_last_update = millis();
+        unsigned long idleNow = millis();
+        trip1_last_update = idleNow;
+        trip2_last_update = idleNow;
 
         // Check for Trip 1 auto-reset (30 minutes of CAN inactivity)
         if (data.last_can_activity_time > 0)
         {
-            unsigned long timeSinceActivity = millis() - data.last_can_activity_time;
+            unsigned long timeSinceActivity = idleNow - data.last_can_activity_time;
             if (timeSinceActivity >= 1800000) // 30 minutes = 1,800,000 ms
             {
                 // Reset Trip 1
@@ -392,10 +393,10 @@ void CANParser::update()
                 data.trip1.average_speed = 0;
                 data.trip1.time_driven = 0;
                 trip1_time_fractional = 0.0;
-                trip1_last_update = millis();
+                trip1_last_update = idleNow;
 
                 // Reset activity timer to prevent repeated resets
-                data.last_can_activity_time = millis();
+                data.last_can_activity_time = idleNow;
 
                 Serial.println("Trip 1 auto-reset (30 min timeout)");
             }

@@ -28,7 +28,7 @@
 #define LV_MEM_ATTR
 #define LV_MEM_ADR 0
 #define LV_MEM_AUTO_DEFRAG 1
-#define LV_MEMCPY_MEMSET_STD 0
+#define LV_MEMCPY_MEMSET_STD 1
 
 /*====================
    HAL SETTINGS

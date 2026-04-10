@@ -84,20 +84,31 @@ void setup()
 void loop()
 {
     // Handle serial commands (e.g., "TIME HH:MM" to set clock)
+    // Uses a static C-style buffer to avoid heap fragmentation from Arduino String
     if (Serial.available() > 0)
     {
-        String cmd = Serial.readStringUntil('\n');
-        cmd.trim();
+        static char cmdBuf[64];
+        int len = Serial.readBytesUntil('\n', cmdBuf, sizeof(cmdBuf) - 1);
+        cmdBuf[len] = '\0';
 
-        if (cmd.startsWith("TIME "))
+        // Trim trailing whitespace
+        while (len > 0 && (cmdBuf[len - 1] == ' ' || cmdBuf[len - 1] == '\r' || cmdBuf[len - 1] == '\t'))
+            cmdBuf[--len] = '\0';
+
+        // Trim leading whitespace
+        char *cmd = cmdBuf;
+        while (*cmd == ' ' || *cmd == '\t')
+            cmd++;
+
+        if (strncmp(cmd, "TIME ", 5) == 0)
         {
             // Parse "TIME HH:MM" command
-            String timeStr = cmd.substring(5);
-            int colonPos = timeStr.indexOf(':');
-            if (colonPos > 0)
+            char *timeStr = cmd + 5;
+            char *colon = strchr(timeStr, ':');
+            if (colon != NULL && colon != timeStr)
             {
-                int hours = timeStr.substring(0, colonPos).toInt();
-                int minutes = timeStr.substring(colonPos + 1).toInt();
+                int hours = atoi(timeStr);
+                int minutes = atoi(colon + 1);
 
                 if (hours >= 0 && hours < 24 && minutes >= 0 && minutes < 60)
                 {
@@ -114,23 +125,23 @@ void loop()
                 Serial.println("✗ Invalid format. Use: TIME HH:MM");
             }
         }
-        else if (cmd.equals("HELP"))
+        else if (strcmp(cmd, "HELP") == 0)
         {
             Serial.println("Available serial commands:");
             Serial.println("  TIME HH:MM - Set clock time (e.g., TIME 14:30)");
             Serial.println("  HELP       - Show this help message");
         }
-        else if (cmd.length() > 0)
+        else if (cmd[0] != '\0')
         {
-            Serial.printf("✗ Unknown command: %s (type HELP for available commands)\n", cmd.c_str());
+            Serial.printf("✗ Unknown command: %s (type HELP for available commands)\n", cmd);
         }
     }
 
     // Update CAN data FIRST (critical timing - must happen before any blocking operations)
     canParser.update();
 
-    // Get latest data
-    VehicleData data = canParser.getData();
+    // Get latest data (const reference avoids copying the large VehicleData struct)
+    const VehicleData &data = canParser.getData();
 
     // Update display (uses CAN data to determine mode)
     display.update(data);

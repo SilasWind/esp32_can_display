@@ -143,7 +143,7 @@ public:
     CANParser();
     void begin();
     void update();
-    VehicleData getData() { return data; }
+    const VehicleData& getData() const { return data; }
     void resetTrip(int tripNum); // Reset trip 1 or 2
     void enableLogging();
     void disableLogging();
