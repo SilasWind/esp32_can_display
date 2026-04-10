@@ -511,7 +511,7 @@ uint8_t DisplayManager::_packDoorState(const VehicleData &data)
 //  while the container is visible and force a re-draw when it
 //  disappears.
 // ============================================================
-void DisplayManager::_updateDoors(VehicleData &data, bool alwaysShow)
+void DisplayManager::_updateDoors(const VehicleData &data, bool alwaysShow)
 {
     uint8_t state = _packDoorState(data);
     if (state == _lastDoorState && !(alwaysShow && !_doorViewVisible))
@@ -664,12 +664,13 @@ void DisplayManager::_fillDemoData(VehicleData &data)
 // ============================================================
 //  update() — called every loop
 // ============================================================
-void DisplayManager::update(VehicleData &data)
+void DisplayManager::update(const VehicleData &data)
 {
     if (_debugMode)
-        _fillDemoData(data);
+        _fillDemoData(_demoData);
+    const VehicleData &d = _debugMode ? _demoData : data;
 
-    DisplayMode newMode = _determineMode(data);
+    DisplayMode newMode = _determineMode(d);
     if (newMode != _currentMode)
         _handleModeChange(newMode);
 
@@ -686,9 +687,9 @@ void DisplayManager::update(VehicleData &data)
     }
 
     // Brightness
-    bool isNight = data.low_beam_on || (data.raw_dimming_level != 0);
+    bool isNight = d.low_beam_on || (d.raw_dimming_level != 0);
     int base = isNight ? _nightBrightness : _dayBrightness;
-    int target = static_cast<int>(base * (data.dimming_level / 100.0f));
+    int target = static_cast<int>(base * (d.dimming_level / 100.0f));
     if ((isNight != _lastNightState || target != _brightness) && _brightness != 0)
     {
         _lastNightState = isNight;
@@ -715,7 +716,7 @@ void DisplayManager::update(VehicleData &data)
                 backlightOn();
             if (lv_scr_act() != _scrLimited)
                 lv_scr_load_anim(_scrLimited, LV_SCR_LOAD_ANIM_NONE, 0, 0, false);
-            _updateLimited(data);
+            _updateLimited(d);
             break;
         case DisplayMode::FULL:
             if (_brightness == 0)
@@ -729,7 +730,7 @@ void DisplayManager::update(VehicleData &data)
                 _lastDoorState = 0xFF;
                 _doorViewVisible = false;
             }
-            _updateFull(data);
+            _updateFull(d);
             break;
         }
     }
@@ -739,7 +740,7 @@ void DisplayManager::update(VehicleData &data)
 // ============================================================
 //  _updateFull
 // ============================================================
-void DisplayManager::_updateFull(VehicleData &data)
+void DisplayManager::_updateFull(const VehicleData &data)
 {
     _updateTime(_lblTime);
     _updateWarnings(data);
@@ -775,7 +776,7 @@ void DisplayManager::_updateTime(lv_obj_t *lblTime)
 // ============================================================
 //  _updateWarnings
 // ============================================================
-void DisplayManager::_updateWarnings(VehicleData &data)
+void DisplayManager::_updateWarnings(const VehicleData &data)
 {
     auto setWarn = [](lv_obj_t *lbl, bool active, uint32_t col, const char *icon)
     {
@@ -856,7 +857,7 @@ static void applyCenterLayout(
 // ============================================================
 //  _updateCenterData
 // ============================================================
-void DisplayManager::_updateCenterData(VehicleData &data)
+void DisplayManager::_updateCenterData(const VehicleData &data)
 {
     CenterPage mode = _getCenterPage();
     bool modeChanged = ((int)mode != _lastCenterMode);
@@ -1100,7 +1101,7 @@ void DisplayManager::_updateCenterData(VehicleData &data)
 // ============================================================
 //  _updateOutsideTemp
 // ============================================================
-void DisplayManager::_updateOutsideTemp(VehicleData &data)
+void DisplayManager::_updateOutsideTemp(const VehicleData &data)
 {
     if (fabsf(data.outside_temp - _lastOutsideTemp) < 0.5f)
         return;
@@ -1123,7 +1124,7 @@ void DisplayManager::_updateOutsideTemp(VehicleData &data)
 // ============================================================
 //  _updateCruiseOdo
 // ============================================================
-void DisplayManager::_updateCruiseOdo(VehicleData &data)
+void DisplayManager::_updateCruiseOdo(const VehicleData &data)
 {
     float cruise = data.cruise_set_speed;
     bool cruiseActive = (cruise > 0.5f) && (data.cruise_control_status != 0);
@@ -1169,7 +1170,7 @@ void DisplayManager::_updateCruiseOdo(VehicleData &data)
 // ============================================================
 //  _updateTripOdo
 // ============================================================
-void DisplayManager::_updateTripOdo(VehicleData &data)
+void DisplayManager::_updateTripOdo(const VehicleData &data)
 {
     if (fabsf(data.trip2.distance - _lastTripDistance) < 0.05f)
         return;
@@ -1182,7 +1183,7 @@ void DisplayManager::_updateTripOdo(VehicleData &data)
 // ============================================================
 //  _updateLimited
 // ============================================================
-void DisplayManager::_updateLimited(VehicleData &data)
+void DisplayManager::_updateLimited(const VehicleData &data)
 {
     _updateTime(_lblLimTime);
     _updateDoors(data, true);
@@ -1275,7 +1276,7 @@ void DisplayManager::_updateMenu()
 // ============================================================
 //  Mode management
 // ============================================================
-DisplayManager::DisplayMode DisplayManager::_determineMode(VehicleData &data)
+DisplayManager::DisplayMode DisplayManager::_determineMode(const VehicleData &data)
 {
     if (_debugMode)
         return DisplayMode::FULL;
@@ -1383,7 +1384,7 @@ void DisplayManager::_buildNotificationOverlay()
 //  Detects rising edges on Motor_5 warning flags, queues them,
 //  and auto-dismisses after NOTIF_DURATION_MS.
 // ============================================================
-void DisplayManager::_updateNotifications(VehicleData &data)
+void DisplayManager::_updateNotifications(const VehicleData &data)
 {
     bool tde = data.warning_tde_text;
     bool motor12 = data.warning_motortext1 || data.warning_motortext2;

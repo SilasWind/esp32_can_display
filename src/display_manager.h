@@ -37,7 +37,7 @@ public:
 
     DisplayManager();
     void begin();
-    void update(VehicleData &data);
+    void update(const VehicleData &data);
 
     void cycleCenterDataUp();
     void cycleCenterDataDown();
@@ -250,29 +250,30 @@ private:
     lv_obj_t *_makeDivider(lv_obj_t *parent, int y);
 
     // ===== Update helpers =====
-    void _updateFull(VehicleData &data);
-    void _updateLimited(VehicleData &data);
+    void _updateFull(const VehicleData &data);
+    void _updateLimited(const VehicleData &data);
     void _updateMenu();
 
     void _updateTime(lv_obj_t *lblTime);
-    void _updateWarnings(VehicleData &data);
-    void _updateCenterData(VehicleData &data);
-    void _updateOutsideTemp(VehicleData &data);
-    void _updateCruiseOdo(VehicleData &data);
-    void _updateTripOdo(VehicleData &data);
-    void _updateDoors(VehicleData &data, bool alwaysShow = false);
+    void _updateWarnings(const VehicleData &data);
+    void _updateCenterData(const VehicleData &data);
+    void _updateOutsideTemp(const VehicleData &data);
+    void _updateCruiseOdo(const VehicleData &data);
+    void _updateTripOdo(const VehicleData &data);
+    void _updateDoors(const VehicleData &data, bool alwaysShow = false);
 
     // ===== Mode management =====
-    DisplayMode _determineMode(VehicleData &data);
+    DisplayMode _determineMode(const VehicleData &data);
     void _handleModeChange(DisplayMode newMode);
     void _resetDirtyState(bool forDoors = false);
 
     // ===== Notification overlay =====
     void _buildNotificationOverlay();
-    void _updateNotifications(VehicleData &data);
+    void _updateNotifications(const VehicleData &data);
     void _showNextNotification();
 
     // ===== Demo mode =====
+    VehicleData _demoData;
     void _fillDemoData(VehicleData &data);
 
     // ===== Helpers =====
