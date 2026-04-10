@@ -666,13 +666,9 @@ void DisplayManager::_fillDemoData(VehicleData &data)
 // ============================================================
 void DisplayManager::update(const VehicleData &data)
 {
-    const VehicleData *pData = &data;
     if (_debugMode)
-    {
         _fillDemoData(_demoData);
-        pData = &_demoData;
-    }
-    const VehicleData &d = *pData;
+    const VehicleData &d = _debugMode ? _demoData : data;
 
     DisplayMode newMode = _determineMode(d);
     if (newMode != _currentMode)
