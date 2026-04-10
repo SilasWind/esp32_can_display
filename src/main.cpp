@@ -366,17 +366,8 @@ void loop()
     }
 
     // Add delay to reduce power consumption
-    // Longer delay when screen is off, shorter when active
     if (currentMode == DisplayManager::DisplayMode::OFF)
     {
         delay(100); // 100ms delay = ~10 Hz update rate (sufficient for CAN monitoring)
-    }
-    else if (currentMode == DisplayManager::DisplayMode::LIMITED)
-    {
-        delay(20); // 20ms delay = ~50 Hz update rate
-    }
-    else
-    {
-        delay(10); // 10ms delay = ~100 Hz update rate
     }
 }
