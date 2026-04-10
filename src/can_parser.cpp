@@ -108,6 +108,9 @@ void CANParser::begin()
         CAN_TX_PIN,
         CAN_RX_PIN,
         TWAI_MODE_LISTEN_ONLY);
+    // Increase RX queue from the default 5 to handle CAN bus wake-up
+    // bursts where many ECUs start transmitting simultaneously.
+    g_config.rx_queue_len = 32;
 
     twai_timing_config_t t_config = TWAI_TIMING_CONFIG_500KBITS();
     twai_filter_config_t f_config = TWAI_FILTER_CONFIG_ACCEPT_ALL();
@@ -170,6 +173,7 @@ void CANParser::reinitializeTWAI()
         CAN_TX_PIN,
         CAN_RX_PIN,
         TWAI_MODE_LISTEN_ONLY);
+    g_config.rx_queue_len = 32;
 
     twai_timing_config_t t_config = TWAI_TIMING_CONFIG_500KBITS();
     twai_filter_config_t f_config = TWAI_FILTER_CONFIG_ACCEPT_ALL();

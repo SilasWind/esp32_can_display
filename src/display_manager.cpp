@@ -554,26 +554,34 @@ void DisplayManager::_updateDoors(const VehicleData &data, bool alwaysShow)
         lv_obj_clear_flag(_doorViewFull, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(_doorViewLim, LV_OBJ_FLAG_HIDDEN);
 
-        // Hide ALL centre-data widgets so they don't bleed through
-        lv_obj_add_flag(_lblPageTitle, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(_lblTripIndicator, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(_lblCenterValue, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(_lblCenterUnit, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(_lblCenterFuel, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(_lblCenterFuelIcon, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(_lblIcon1, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(_lblIcon2, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(_lblVal1, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(_lblVal2, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(_lblUnitRow, LV_OBJ_FLAG_HIDDEN);
+        // Hide centre-data widgets only when FULL screen is active.
+        // Modifying FULL-screen widgets while LIMITED is active causes
+        // them to stay hidden after the next mode switch to FULL.
+        if (_currentMode == DisplayMode::FULL)
+        {
+            lv_obj_add_flag(_lblPageTitle, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(_lblTripIndicator, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(_lblCenterValue, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(_lblCenterUnit, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(_lblCenterFuel, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(_lblCenterFuelIcon, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(_lblIcon1, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(_lblIcon2, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(_lblVal1, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(_lblVal2, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(_lblUnitRow, LV_OBJ_FLAG_HIDDEN);
+        }
     }
     else
     {
         // Hide door containers, restore centre-data widgets and force refresh
         lv_obj_add_flag(_doorViewFull, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(_doorViewLim, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_clear_flag(_lblPageTitle, LV_OBJ_FLAG_HIDDEN);
-        _lastCenterMode = -1;
+        if (_currentMode == DisplayMode::FULL)
+        {
+            lv_obj_clear_flag(_lblPageTitle, LV_OBJ_FLAG_HIDDEN);
+            _lastCenterMode = -1;
+        }
     }
 }
 
@@ -712,15 +720,11 @@ void DisplayManager::update(const VehicleData &data)
                 backlightOff();
             break;
         case DisplayMode::LIMITED:
-            if (_brightness == 0)
-                backlightOn();
             if (lv_scr_act() != _scrLimited)
                 lv_scr_load_anim(_scrLimited, LV_SCR_LOAD_ANIM_NONE, 0, 0, false);
             _updateLimited(d);
             break;
         case DisplayMode::FULL:
-            if (_brightness == 0)
-                backlightOn();
             if (lv_scr_act() != _scrFull)
             {
                 lv_scr_load_anim(_scrFull, LV_SCR_LOAD_ANIM_NONE, 0, 0, false);
@@ -735,6 +739,12 @@ void DisplayManager::update(const VehicleData &data)
         }
     }
     lv_timer_handler();
+
+    // Turn backlight on AFTER the first frame is painted to avoid a
+    // stale-frame flash (OFF→LIMITED/FULL transition) and to reduce
+    // the current spike that can trigger a brownout reset.
+    if (_currentMode != DisplayMode::OFF && _brightness == 0)
+        backlightOn();
 }
 
 // ============================================================
@@ -1331,6 +1341,10 @@ void DisplayManager::_resetDirtyState(bool /*forDoors*/)
     _lastDoorState = 0xFF;
     _doorAcknowledgedState = 0;
     _doorViewVisible = false;
+    // Restore page title visibility — it may have been hidden by the door
+    // view on the FULL screen while a different screen was active
+    if (_lblPageTitle)
+        lv_obj_clear_flag(_lblPageTitle, LV_OBJ_FLAG_HIDDEN);
     _lastShowTripIndicator = false;
     _lastInstantConsumptionNegative = false;
 }
