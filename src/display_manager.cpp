@@ -168,7 +168,7 @@ void DisplayManager::_buildFullScreen()
     lv_obj_set_style_text_color(_lblTime, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblTime, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_pos(_lblTime, 20, 22);
-    lv_label_set_text(_lblTime, "--:--");
+    lv_label_set_text_static(_lblTime, "--:--");
 
     // Warning icons
     const int warnY = 14, warnX0 = 120, warnGap = 40;
@@ -178,7 +178,7 @@ void DisplayManager::_buildFullScreen()
         lv_obj_set_style_text_font(l, &icons_32, LV_PART_MAIN);
         lv_obj_set_style_bg_opa(l, LV_OPA_TRANSP, LV_PART_MAIN);
         lv_obj_set_pos(l, x, warnY);
-        lv_label_set_text(l, "");
+        lv_label_set_text_static(l, "");
         lv_obj_add_flag(l, LV_OBJ_FLAG_HIDDEN);
         return l;
     };
@@ -217,7 +217,7 @@ void DisplayManager::_buildFullScreen()
     lv_obj_set_width(_lblPageTitle, 240);
     lv_obj_set_style_text_align(_lblPageTitle, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
     lv_obj_set_pos(_lblPageTitle, 40, 17);
-    lv_label_set_text(_lblPageTitle, "");
+    lv_label_set_text_static(_lblPageTitle, "");
 
     // Trip indicator
     _lblTripIndicator = lv_label_create(_centerCont);
@@ -225,7 +225,7 @@ void DisplayManager::_buildFullScreen()
     lv_obj_set_style_text_color(_lblTripIndicator, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblTripIndicator, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_pos(_lblTripIndicator, 26, 17);
-    lv_label_set_text(_lblTripIndicator, "");
+    lv_label_set_text_static(_lblTripIndicator, "");
     lv_obj_add_flag(_lblTripIndicator, LV_OBJ_FLAG_HIDDEN);
 
     // Big centre value  (original y=170 → 99)
@@ -236,7 +236,7 @@ void DisplayManager::_buildFullScreen()
     lv_obj_set_width(_lblCenterValue, 300);
     lv_obj_set_style_text_align(_lblCenterValue, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
     lv_obj_set_pos(_lblCenterValue, 10, 99);
-    lv_label_set_text(_lblCenterValue, "");
+    lv_label_set_text_static(_lblCenterValue, "");
     lv_obj_add_flag(_lblCenterValue, LV_OBJ_FLAG_HIDDEN);
 
     // Centre unit  (original y=280 → 209)
@@ -247,7 +247,7 @@ void DisplayManager::_buildFullScreen()
     lv_obj_set_width(_lblCenterUnit, 300);
     lv_obj_set_style_text_align(_lblCenterUnit, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
     lv_obj_set_pos(_lblCenterUnit, 10, 209);
-    lv_label_set_text(_lblCenterUnit, "");
+    lv_label_set_text_static(_lblCenterUnit, "");
     lv_obj_add_flag(_lblCenterUnit, LV_OBJ_FLAG_HIDDEN);
 
     // Fuel level (DTE page)  (original y=318/320 → 247/249)
@@ -256,7 +256,7 @@ void DisplayManager::_buildFullScreen()
     lv_obj_set_style_text_color(_lblCenterFuelIcon, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblCenterFuelIcon, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_pos(_lblCenterFuelIcon, 105, 250);
-    lv_label_set_text(_lblCenterFuelIcon, "\x21");
+    lv_label_set_text_static(_lblCenterFuelIcon, "\x21");
     lv_obj_add_flag(_lblCenterFuelIcon, LV_OBJ_FLAG_HIDDEN);
 
     _lblCenterFuel = lv_label_create(_centerCont);
@@ -266,7 +266,7 @@ void DisplayManager::_buildFullScreen()
     lv_obj_set_width(_lblCenterFuel, 160);
     lv_obj_set_style_text_align(_lblCenterFuel, LV_TEXT_ALIGN_LEFT, LV_PART_MAIN);
     lv_obj_set_pos(_lblCenterFuel, 142, 249);
-    lv_label_set_text(_lblCenterFuel, "");
+    lv_label_set_text_static(_lblCenterFuel, "");
     lv_obj_add_flag(_lblCenterFuel, LV_OBJ_FLAG_HIDDEN);
 
     // Dual-row icons + values  (original y-offsets: icon1=155→84, val1=148→77,
@@ -278,7 +278,7 @@ void DisplayManager::_buildFullScreen()
         lv_obj_set_style_text_color(l, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
         lv_obj_set_style_bg_opa(l, LV_OPA_TRANSP, LV_PART_MAIN);
         lv_obj_set_pos(l, x, y);
-        lv_label_set_text(l, "");
+        lv_label_set_text_static(l, "");
         lv_obj_add_flag(l, LV_OBJ_FLAG_HIDDEN);
         return l;
     };
@@ -289,7 +289,7 @@ void DisplayManager::_buildFullScreen()
         lv_obj_set_style_text_color(l, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
         lv_obj_set_style_bg_opa(l, LV_OPA_TRANSP, LV_PART_MAIN);
         lv_obj_set_pos(l, x, y);
-        lv_label_set_text(l, "");
+        lv_label_set_text_static(l, "");
         lv_obj_add_flag(l, LV_OBJ_FLAG_HIDDEN);
         return l;
     };
@@ -305,7 +305,7 @@ void DisplayManager::_buildFullScreen()
     lv_obj_set_width(_lblUnitRow, 300);
     lv_obj_set_style_text_align(_lblUnitRow, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
     lv_obj_set_pos(_lblUnitRow, 10, 264);
-    lv_label_set_text(_lblUnitRow, "");
+    lv_label_set_text_static(_lblUnitRow, "");
     lv_obj_add_flag(_lblUnitRow, LV_OBJ_FLAG_HIDDEN);
 
     // Snowflake icon
@@ -314,7 +314,7 @@ void DisplayManager::_buildFullScreen()
     lv_obj_set_style_text_color(_lblSnowIcon, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblSnowIcon, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_pos(_lblSnowIcon, 92, 392);
-    lv_label_set_text(_lblSnowIcon, "\u002A"); // U+002A
+    lv_label_set_text_static(_lblSnowIcon, "\u002A"); // U+002A
     lv_obj_add_flag(_lblSnowIcon, LV_OBJ_FLAG_HIDDEN);
 
     // Outside temperature
@@ -323,7 +323,7 @@ void DisplayManager::_buildFullScreen()
     lv_obj_set_style_text_color(_lblOutsideTemp, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblOutsideTemp, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_pos(_lblOutsideTemp, 130, 392);
-    lv_label_set_text(_lblOutsideTemp, "--");
+    lv_label_set_text_static(_lblOutsideTemp, "--");
 
     // Cruise icon (bottom-left, shown only when cruise is active)
     _lblCruiseIcon = lv_label_create(_scrFull);
@@ -331,7 +331,7 @@ void DisplayManager::_buildFullScreen()
     lv_obj_set_style_text_color(_lblCruiseIcon, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblCruiseIcon, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_pos(_lblCruiseIcon, 10, 447);
-    lv_label_set_text(_lblCruiseIcon, " "); // 0x20 = cruise control icon
+    lv_label_set_text_static(_lblCruiseIcon, " "); // 0x20 = cruise control icon
     lv_obj_add_flag(_lblCruiseIcon, LV_OBJ_FLAG_HIDDEN);
 
     // Cruise / ODO (bottom-left)
@@ -340,7 +340,7 @@ void DisplayManager::_buildFullScreen()
     lv_obj_set_style_text_color(_lblCruiseOdo, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblCruiseOdo, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_pos(_lblCruiseOdo, 10, 447);
-    lv_label_set_text(_lblCruiseOdo, "");
+    lv_label_set_text_static(_lblCruiseOdo, "");
 
     // Trip ODO (bottom-right, right-aligned)
     _lblTripOdo = lv_label_create(_scrFull);
@@ -350,7 +350,7 @@ void DisplayManager::_buildFullScreen()
     lv_obj_set_width(_lblTripOdo, 130);
     lv_obj_set_style_text_align(_lblTripOdo, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
     lv_obj_set_pos(_lblTripOdo, 180, 447);
-    lv_label_set_text(_lblTripOdo, "");
+    lv_label_set_text_static(_lblTripOdo, "");
 }
 
 // ============================================================
@@ -369,14 +369,14 @@ void DisplayManager::_buildLimitedScreen()
     lv_obj_set_style_text_color(_lblLimTime, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblLimTime, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_pos(_lblLimTime, 20, 22);
-    lv_label_set_text(_lblLimTime, "--:--");
+    lv_label_set_text_static(_lblLimTime, "--:--");
 
     _lblLimOdo = lv_label_create(_scrLimited);
     lv_obj_set_style_text_font(_lblLimOdo, &lv_font_montserrat_24, LV_PART_MAIN);
     lv_obj_set_style_text_color(_lblLimOdo, lv_color_hex(COLOR_TEXT_MUTED), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_lblLimOdo, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_pos(_lblLimOdo, 10, 447);
-    lv_label_set_text(_lblLimOdo, "");
+    lv_label_set_text_static(_lblLimOdo, "");
 
     _lblLimTrip = lv_label_create(_scrLimited);
     lv_obj_set_style_text_font(_lblLimTrip, &lv_font_montserrat_24, LV_PART_MAIN);
@@ -385,7 +385,7 @@ void DisplayManager::_buildLimitedScreen()
     lv_obj_set_width(_lblLimTrip, 130);
     lv_obj_set_style_text_align(_lblLimTrip, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
     lv_obj_set_pos(_lblLimTrip, 180, 447);
-    lv_label_set_text(_lblLimTrip, "");
+    lv_label_set_text_static(_lblLimTrip, "");
 }
 
 // ============================================================
@@ -401,7 +401,7 @@ void DisplayManager::_buildMenuScreen()
     lv_obj_set_style_text_color(hdr, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(hdr, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_pos(hdr, 20, 20);
-    lv_label_set_text(hdr, "Einstellungen");
+    lv_label_set_text_static(hdr, "Einstellungen");
     _makeDivider(_scrMenu, 60);
 
     static const char *kRowNames[3] = {"Tag-Helligkeit", "Nacht-Helligkeit", "Uhrzeit"};
@@ -427,7 +427,7 @@ void DisplayManager::_buildMenuScreen()
         lv_obj_set_style_text_color(nm, lv_color_hex(COLOR_TEXT_PRIMARY), LV_PART_MAIN);
         lv_obj_set_style_bg_opa(nm, LV_OPA_TRANSP, LV_PART_MAIN);
         lv_obj_set_pos(nm, 12, 22);
-        lv_label_set_text(nm, kRowNames[i]);
+        lv_label_set_text_static(nm, kRowNames[i]);
         _lblMenuName[i] = nm;
 
         lv_obj_t *vl = lv_label_create(bg);
@@ -437,7 +437,7 @@ void DisplayManager::_buildMenuScreen()
         lv_obj_set_width(vl, 80);
         lv_obj_set_style_text_align(vl, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
         lv_obj_set_pos(vl, 210, 22);
-        lv_label_set_text(vl, "");
+        lv_label_set_text_static(vl, "");
         _lblMenuVal[i] = vl;
     }
 
@@ -782,7 +782,7 @@ void DisplayManager::_updateWarnings(VehicleData &data)
         if (active)
         {
             lv_obj_set_style_text_color(lbl, lv_color_hex(col), LV_PART_MAIN);
-            lv_label_set_text(lbl, icon);
+            lv_label_set_text_static(lbl, icon);
             lv_obj_clear_flag(lbl, LV_OBJ_FLAG_HIDDEN);
         }
         else
@@ -925,8 +925,8 @@ void DisplayManager::_updateCenterData(VehicleData &data)
             applyCenterLayout(_lblCenterValue, _lblCenterUnit, _lblCenterFuel, _lblCenterFuelIcon,
                               _lblIcon1, _lblIcon2, _lblVal1, _lblVal2, _lblUnitRow,
                               CenterLayout::BigValue);
-            lv_label_set_text(_lblPageTitle, "Geschwindigkeit");
-            lv_label_set_text(_lblCenterUnit, "km/h");
+            lv_label_set_text_static(_lblPageTitle, "Geschwindigkeit");
+            lv_label_set_text_static(_lblCenterUnit, "km/h");
         }
         float v = data.displayed_speed;
         if (modeChanged || fabsf(v - _lastCenterValue) > 0.5f)
@@ -947,8 +947,8 @@ void DisplayManager::_updateCenterData(VehicleData &data)
             applyCenterLayout(_lblCenterValue, _lblCenterUnit, _lblCenterFuel, _lblCenterFuelIcon,
                               _lblIcon1, _lblIcon2, _lblVal1, _lblVal2, _lblUnitRow,
                               CenterLayout::BigValue);
-            lv_label_set_text(_lblPageTitle, "Reichweite");
-            lv_label_set_text(_lblCenterUnit, "km");
+            lv_label_set_text_static(_lblPageTitle, "Reichweite");
+            lv_label_set_text_static(_lblCenterUnit, "km");
             lv_obj_clear_flag(_lblCenterFuel, LV_OBJ_FLAG_HIDDEN);
             lv_obj_clear_flag(_lblCenterFuelIcon, LV_OBJ_FLAG_HIDDEN);
         }
@@ -982,9 +982,9 @@ void DisplayManager::_updateCenterData(VehicleData &data)
             applyCenterLayout(_lblCenterValue, _lblCenterUnit, _lblCenterFuel, _lblCenterFuelIcon,
                               _lblIcon1, _lblIcon2, _lblVal1, _lblVal2, _lblUnitRow,
                               CenterLayout::DualRow);
-            lv_label_set_text(_lblPageTitle, "Verbrauch");
-            lv_label_set_text(_lblIcon1, ")"); // average icon
-            lv_label_set_text(_lblIcon2, "$"); // clock icon
+            lv_label_set_text_static(_lblPageTitle, "Verbrauch");
+            lv_label_set_text_static(_lblIcon1, ")"); // average icon
+            lv_label_set_text_static(_lblIcon2, "$"); // clock icon
         }
         bool avgChg = fabsf(trip.average_consumption - _lastAvgConsumption) > 0.1f;
         bool instChg = fabsf(data.instant_consumption - _lastInstantConsumption) > 0.1f;
@@ -1014,7 +1014,7 @@ void DisplayManager::_updateCenterData(VehicleData &data)
             // Only update unit label if sign changed (l/h vs l/100km)
             if (modeChanged || tripChanged || (isNegative != _lastInstantConsumptionNegative))
             {
-                lv_label_set_text(_lblUnitRow, isNegative ? "l/h" : "l/100km");
+                lv_label_set_text_static(_lblUnitRow, isNegative ? "l/h" : "l/100km");
                 _lastInstantConsumptionNegative = isNegative;
             }
             _lastInstantConsumption = data.instant_consumption;
@@ -1030,9 +1030,9 @@ void DisplayManager::_updateCenterData(VehicleData &data)
             applyCenterLayout(_lblCenterValue, _lblCenterUnit, _lblCenterFuel, _lblCenterFuelIcon,
                               _lblIcon1, _lblIcon2, _lblVal1, _lblVal2, _lblUnitRow,
                               CenterLayout::DualRow);
-            lv_label_set_text(_lblPageTitle, "Temperaturen");
-            lv_label_set_text(_lblIcon1, "+"); // coolant icon
-            lv_label_set_text(_lblIcon2, "&"); // oil icon
+            lv_label_set_text_static(_lblPageTitle, "Temperaturen");
+            lv_label_set_text_static(_lblIcon1, "+"); // coolant icon
+            lv_label_set_text_static(_lblIcon2, "&"); // oil icon
             lv_obj_add_flag(_lblUnitRow, LV_OBJ_FLAG_HIDDEN);
         }
         if (modeChanged || fabsf(data.coolant_temp - _lastCoolantTemp) > 0.5f)
@@ -1066,9 +1066,9 @@ void DisplayManager::_updateCenterData(VehicleData &data)
             applyCenterLayout(_lblCenterValue, _lblCenterUnit, _lblCenterFuel, _lblCenterFuelIcon,
                               _lblIcon1, _lblIcon2, _lblVal1, _lblVal2, _lblUnitRow,
                               CenterLayout::DualRow);
-            lv_label_set_text(_lblPageTitle, "Übersicht");
-            lv_label_set_text(_lblIcon1, ")");
-            lv_label_set_text(_lblIcon2, "$");
+            lv_label_set_text_static(_lblPageTitle, "Übersicht");
+            lv_label_set_text_static(_lblIcon1, ")");
+            lv_label_set_text_static(_lblIcon2, "$");
             lv_obj_add_flag(_lblUnitRow, LV_OBJ_FLAG_HIDDEN);
         }
         unsigned long now = millis();
@@ -1322,10 +1322,10 @@ void DisplayManager::_resetDirtyState(bool /*forDoors*/)
     _lastOilTemp = -999;
     _lastInstantConsumption = -999;
     _lastAvgConsumption = -999;
-    _lastWarnLowFuel = !_lastWarnLowFuel;
-    _lastWarnOil = !_lastWarnOil;
-    _lastWarnCoolant = !_lastWarnCoolant;
-    _lastWarnWasher = !_lastWarnWasher;
+    _lastWarnLowFuel = -1;
+    _lastWarnOil = -1;
+    _lastWarnCoolant = -1;
+    _lastWarnWasher = -1;
     _lastSelectedTrip = 255;
     _lastDoorState = 0xFF;
     _doorAcknowledgedState = 0;
@@ -1375,7 +1375,7 @@ void DisplayManager::_buildNotificationOverlay()
     lv_obj_set_style_text_align(_notifLabel, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
     lv_label_set_long_mode(_notifLabel, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(_notifLabel, 20, 135); // vertically centred in 315 px
-    lv_label_set_text(_notifLabel, "");
+    lv_label_set_text_static(_notifLabel, "");
 }
 
 // ============================================================
@@ -1449,7 +1449,7 @@ void DisplayManager::_showNextNotification()
 
     _notifActive = true;
     _notifStartMs = millis();
-    lv_label_set_text(_notifLabel, kNotifTexts[_notifCurrent]);
+    lv_label_set_text_static(_notifLabel, kNotifTexts[_notifCurrent]);
     lv_obj_clear_flag(_notifOverlay, LV_OBJ_FLAG_HIDDEN);
     Serial.printf("Notification: %s\n", kNotifTexts[_notifCurrent]);
 }
