@@ -64,6 +64,10 @@ CANParser::CANParser()
     data.oil_temp = 0;
     data.low_beam_on = false;
     data.warning_washer_fluid = false;
+    data.warning_tde_text = false;
+    data.warning_motortext1 = false;
+    data.warning_motortext2 = false;
+    data.warning_motortext3 = false;
     data.last_can_message_time = 0;
 
     // Odometer persistence
@@ -471,6 +475,12 @@ void CANParser::parseFuelMessage(twai_message_t &msg)
     last_fuel_counter = fuel_counter;
     last_overflow_flag = overflow_flag;
     last_fuel_time = now;
+
+    // Parse display-text warning flags from Motor_5 (0x480)
+    data.warning_tde_text = (msg.data[5] >> 5) & 0x01;   // MO5_TDE_Text: bit 45
+    data.warning_motortext1 = (msg.data[6] >> 4) & 0x01; // MO5_Motortext1: bit 52
+    data.warning_motortext2 = (msg.data[6] >> 5) & 0x01; // MO5_Motortext2: bit 53
+    data.warning_motortext3 = (msg.data[6] >> 6) & 0x01; // MO5_Motortext3: bit 54
 }
 
 void CANParser::parseSpeedMessage(twai_message_t &msg)

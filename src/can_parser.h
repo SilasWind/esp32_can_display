@@ -71,6 +71,12 @@ struct VehicleData
     // Washer fluid warning from Kombi_k1 (0x621)
     bool warning_washer_fluid; // KO1_WaschWasser (washer fluid warning)
 
+    // Motor_5 (0x480) display-text warning flags
+    bool warning_tde_text;   // MO5_TDE_Text (bit 45): "Tankdeckel prüfen."
+    bool warning_motortext1; // MO5_Motortext1 (bit 52): combined with motortext2 → "Motorstörung."
+    bool warning_motortext2; // MO5_Motortext2 (bit 53): combined with motortext1 → "Motorstörung."
+    bool warning_motortext3; // MO5_Motortext3 (bit 54): "Störung im Kraftstoffsystem."
+
     // CAN bus activity tracking
     unsigned long last_can_message_time;  // Timestamp of last received message
     unsigned long last_can_activity_time; // Timestamp of last CAN activity (for Trip 1 auto-reset)

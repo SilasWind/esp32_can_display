@@ -130,6 +130,25 @@ private:
     bool last_low_beam_on;
     uint8_t last_warning_brake;
 
+    // Text warning overlay system (Motor_5 display-text messages)
+    static constexpr uint8_t TEXT_WARNING_QUEUE_SIZE = 8;
+    static constexpr unsigned long TEXT_WARNING_DISPLAY_MS = 5000; // ms per message
+    char textWarningQueue[TEXT_WARNING_QUEUE_SIZE][48];            // circular message queue
+    uint8_t twqHead;                                               // index of current (front) message
+    uint8_t twqTail;                                               // index of next write slot
+    uint8_t twqCount;                                              // messages in queue
+    unsigned long twqShowTime;                                     // millis() when current message started
+    bool last_text_warning_shown;                                  // was overlay drawn last frame
+    int lastDrawnTwqHead;                                          // twqHead value when overlay was last drawn
+
+    // Edge-detection state for text warnings
+    bool prev_tde_text;
+    bool prev_motortext_combined; // warning_motortext1 || warning_motortext2
+    bool prev_motortext3;
+
+    void checkTextWarnings(VehicleData &data);
+    void drawTextWarningOverlay(const char *message);
+
     // Display mode state
     DisplayMode currentDisplayMode;
     bool debugMode;                                       // When true, prevents display from entering OFF or LIMITED mode
@@ -189,6 +208,10 @@ public:
     // Debug control
     void setDebugMode(bool enabled); // When true, keeps display in FULL mode regardless of ignition/CAN state
     bool isDebugMode() { return debugMode; }
+
+    // Text warning overlay
+    void dismissTextWarning(); // Skip current text warning (OK button)
+    bool isTextWarningActive() const { return twqCount > 0; }
 
     // Display mode query (for power management)
     DisplayMode getDisplayMode() const { return currentDisplayMode; }

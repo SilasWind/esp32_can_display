@@ -209,8 +209,16 @@ void loop()
             (currentTime - okButtonPressTime) < OK_LONG_PRESS_MS &&
             !display.isMenuActive())
         {
-            display.cycleTripDisplay();
-            Serial.println("Steering: OK short press → Cycle trip");
+            if (display.isTextWarningActive())
+            {
+                display.dismissTextWarning();
+                Serial.println("Steering: OK → Dismiss text warning");
+            }
+            else
+            {
+                display.cycleTripDisplay();
+                Serial.println("Steering: OK short press → Cycle trip");
+            }
         }
 
         lastSteeringButton = SW_BTN_NO_BUTTON;

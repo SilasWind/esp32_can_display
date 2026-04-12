@@ -104,6 +104,17 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
     last_low_beam_on = false;
     last_warning_brake = 0;
 
+    // Text warning overlay system
+    twqHead = 0;
+    twqTail = 0;
+    twqCount = 0;
+    twqShowTime = 0;
+    last_text_warning_shown = false;
+    lastDrawnTwqHead = -1;
+    prev_tde_text = false;
+    prev_motortext_combined = false;
+    prev_motortext3 = false;
+
     // Door visualization state tracking
     last_door_driver = false;
     last_door_passenger = false;
@@ -247,6 +258,46 @@ void DisplayManager::fillDemoData(VehicleData &data)
     data.warning_low_fuel = (fmodf(t + 7.5f, 10.0f) < 3.0f);
     data.warning_brake = 0;
     data.rpm = 800.0f + 5200.0f * (0.5f + 0.5f * sinf(t * (2.0f * (float)M_PI / 12.0f)));
+
+    // Text warnings: fire one random warning every 30 seconds
+    static unsigned long nextWarningTime = 30000;
+    static int activeWarning = 0;
+    static unsigned long warningEndTime = 0;
+
+    data.warning_tde_text = false;
+    data.warning_motortext1 = false;
+    data.warning_motortext2 = false;
+    data.warning_motortext3 = false;
+
+    unsigned long now = millis();
+    if (now >= nextWarningTime && activeWarning == 0)
+    {
+        activeWarning = (rand() % 4) + 1; // pick 1–4
+        warningEndTime = now + 500;       // hold flag true for 500 ms to guarantee rising edge
+        nextWarningTime = now + 30000;
+    }
+    if (activeWarning != 0 && now < warningEndTime)
+    {
+        switch (activeWarning)
+        {
+        case 1:
+            data.warning_tde_text = true;
+            break;
+        case 2:
+            data.warning_motortext1 = true;
+            break;
+        case 3:
+            data.warning_motortext2 = true;
+            break;
+        case 4:
+            data.warning_motortext3 = true;
+            break;
+        }
+    }
+    else if (activeWarning != 0 && now >= warningEndTime)
+    {
+        activeWarning = 0;
+    }
 }
 
 void DisplayManager::setDayBrightness(int level)
@@ -371,31 +422,31 @@ void DisplayManager::update(VehicleData &data)
                 backlightOn();
             }
             drawTime();
-            // Only show car visualization if any door is open
             drawWarnings(data);
-            bool anyDoorOpen = data.door_driver || data.door_passenger || data.door_rear_left ||
-                               data.door_rear_right || data.door_hood || data.door_trunk;
 
-            if (anyDoorOpen)
+            // Check for text warning overlay (highest priority in center area)
+            checkTextWarnings(data);
+            if (twqCount > 0)
             {
-                // Only clear center area when transitioning from center data to car visualization
-                if (!last_car_visualization_shown)
+                // Overlay is active: only draw when the message changes
+                if (!last_text_warning_shown || lastDrawnTwqHead != (int)twqHead)
                 {
                     tft.fillRect(0, 71, 320, 313, COLOR_BG);
-                    last_car_visualization_shown = true;
+                    lastDrawnTwqHead = (int)twqHead;
+                    last_text_warning_shown = true;
+                    drawTextWarningOverlay(textWarningQueue[twqHead]);
                 }
-                drawCarVisualization(data);
             }
             else
             {
-                // Clear car visualization area if it was shown last frame
-                if (last_car_visualization_shown)
+                // Text warning just ended — clear and force redraw of what was behind it
+                if (last_text_warning_shown)
                 {
                     tft.fillRect(0, 71, 320, 313, COLOR_BG);
+                    last_text_warning_shown = false;
+                    lastDrawnTwqHead = -1;
                     last_car_visualization_shown = false;
-                    // Force redraw of center data
                     last_center_mode = -1;
-                    // Reset door tracking so next door open is detected as a change
                     last_door_driver = false;
                     last_door_passenger = false;
                     last_door_rear_left = false;
@@ -403,7 +454,40 @@ void DisplayManager::update(VehicleData &data)
                     last_door_hood = false;
                     last_door_trunk = false;
                 }
-                drawCenterData(data);
+
+                // Normal center display: door visualization or center data
+                bool anyDoorOpen = data.door_driver || data.door_passenger || data.door_rear_left ||
+                                   data.door_rear_right || data.door_hood || data.door_trunk;
+
+                if (anyDoorOpen)
+                {
+                    // Only clear center area when transitioning from center data to car visualization
+                    if (!last_car_visualization_shown)
+                    {
+                        tft.fillRect(0, 71, 320, 313, COLOR_BG);
+                        last_car_visualization_shown = true;
+                    }
+                    drawCarVisualization(data);
+                }
+                else
+                {
+                    // Clear car visualization area if it was shown last frame
+                    if (last_car_visualization_shown)
+                    {
+                        tft.fillRect(0, 71, 320, 313, COLOR_BG);
+                        last_car_visualization_shown = false;
+                        // Force redraw of center data
+                        last_center_mode = -1;
+                        // Reset door tracking so next door open is detected as a change
+                        last_door_driver = false;
+                        last_door_passenger = false;
+                        last_door_rear_left = false;
+                        last_door_rear_right = false;
+                        last_door_hood = false;
+                        last_door_trunk = false;
+                    }
+                    drawCenterData(data);
+                }
             }
             drawOutsideTemp(data);
             drawCruiseControl(data);
@@ -1020,6 +1104,114 @@ void DisplayManager::drawCenterData(VehicleData &data)
 
         last_center_value = value;
         last_center_mode = (int)mode;
+    }
+}
+
+void DisplayManager::checkTextWarnings(VehicleData &data)
+{
+    // Enqueue a message if there is room in the circular buffer
+    auto enqueue = [&](const char *msg)
+    {
+        if (twqCount < TEXT_WARNING_QUEUE_SIZE)
+        {
+            strncpy(textWarningQueue[twqTail], msg, 47);
+            textWarningQueue[twqTail][47] = '\0';
+            twqTail = (twqTail + 1) % TEXT_WARNING_QUEUE_SIZE;
+            twqCount++;
+            if (twqCount == 1)
+            {
+                twqShowTime = millis(); // start timer for the first entry
+            }
+        }
+    };
+
+    // Detect rising edges and enqueue the matching message
+    bool motortext_combined = data.warning_motortext1 || data.warning_motortext2;
+
+    if (data.warning_tde_text && !prev_tde_text)
+        enqueue("Tankdeckel prüfen.");
+    if (motortext_combined && !prev_motortext_combined)
+        enqueue("Motorstörung.");
+    if (data.warning_motortext3 && !prev_motortext3)
+        enqueue("Störung im\nKraftstoffsystem.");
+
+    prev_tde_text = data.warning_tde_text;
+    prev_motortext_combined = motortext_combined;
+    prev_motortext3 = data.warning_motortext3;
+
+    // Auto-advance after TEXT_WARNING_DISPLAY_MS
+    if (twqCount > 0 && (millis() - twqShowTime) >= TEXT_WARNING_DISPLAY_MS)
+    {
+        twqHead = (twqHead + 1) % TEXT_WARNING_QUEUE_SIZE;
+        twqCount--;
+        if (twqCount > 0)
+        {
+            twqShowTime = millis();
+        }
+    }
+}
+
+void DisplayManager::drawTextWarningOverlay(const char *message)
+{
+    // Header bar
+    tft.fillRect(0, 75, 320, 48, tft.color565(90, 10, 10));
+    tft.setFreeFont(ROBOTO14FONT);
+    tft.setTextColor(TFT_WHITE, tft.color565(90, 10, 10));
+    tft.setTextDatum(MC_DATUM);
+    tft.drawString("Fahrzeughinweis", 160, 99);
+
+    // Message text — split on '\n' if present
+    tft.setFreeFont(&__Roboto_Regular14pt8b);
+    tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+    tft.setTextDatum(MC_DATUM);
+
+    const char *nlPos = strchr(message, '\n');
+    if (nlPos != nullptr)
+    {
+        char line1[48], line2[48];
+        size_t len1 = (size_t)(nlPos - message);
+        strncpy(line1, message, len1);
+        line1[len1] = '\0';
+        strncpy(line2, nlPos + 1, 47);
+        line2[47] = '\0';
+        tft.drawString(line1, 160, 210);
+        tft.drawString(line2, 160, 248);
+    }
+    else
+    {
+        tft.drawString(message, 160, 230);
+    }
+
+    // Page counter when multiple messages are queued
+    if (twqCount > 1)
+    {
+        tft.setFreeFont(ROBOTO14FONT);
+        tft.setTextColor(COLOR_TEXT_MUTED, COLOR_BG);
+        tft.setTextDatum(TC_DATUM);
+        char counterStr[8];
+        snprintf(counterStr, sizeof(counterStr), "1/%u", (unsigned)twqCount);
+        tft.drawString(counterStr, 160, 310);
+    }
+
+    // Dismiss hint
+    tft.setFreeFont(ROBOTO14FONT);
+    tft.setTextColor(COLOR_TEXT_MUTED, COLOR_BG);
+    tft.setTextDatum(BC_DATUM);
+    tft.drawString("OK zum Bestätigen", 160, 378);
+
+    tft.setTextDatum(TL_DATUM); // reset datum
+}
+
+void DisplayManager::dismissTextWarning()
+{
+    if (twqCount > 0)
+    {
+        twqHead = (twqHead + 1) % TEXT_WARNING_QUEUE_SIZE;
+        twqCount--;
+        if (twqCount > 0)
+        {
+            twqShowTime = millis();
+        }
     }
 }
 
