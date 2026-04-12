@@ -426,10 +426,9 @@ void DisplayManager::drawStaticElements()
 void DisplayManager::drawWarnings(VehicleData &data)
 {
     // Display warnings at the very top of the screen
-    // Icons are 32x32, positioned to not overlap door warning at (268, 12)
-    int warningY = 12;  // Top position (moved down 10px)
-    int warningX = 110; // Starting X position (moved to middle)
-    int spacing = 40;   // Space between 32x32 icons (32 + 8px gap)
+    int warningY = 17;
+    int warningX = 130;
+    int spacing = 40; // Space between 32x32 icons (32 + 8px gap)
 
     // Oil pressure warning (Dynamische_Oeldruckwarnung)
     if (data.warning_oil_pressure != last_warning_oil_pressure)
@@ -448,7 +447,7 @@ void DisplayManager::drawWarnings(VehicleData &data)
     // Coolant warning (Kuehlmittelmangel)
     if (data.warning_coolant != last_warning_coolant)
     {
-        tft.fillRect(warningX + spacing, warningY, 34, 40, COLOR_BG);
+        tft.fillRect(warningX + spacing, warningY - 5, 36, 42, COLOR_BG);
         if (data.warning_coolant)
         {
             tft.setTextColor(COLOR_WARNING, COLOR_BG);
@@ -462,7 +461,7 @@ void DisplayManager::drawWarnings(VehicleData &data)
     // Low washer fluid warning (WaschWasser)
     if (data.warning_washer_fluid != last_warning_washer_fluid)
     {
-        tft.fillRect(warningX + spacing * 2, warningY, 34, 40, COLOR_BG);
+        tft.fillRect(warningX + spacing * 2, warningY, 38, 45, COLOR_BG);
         if (data.warning_washer_fluid)
         {
             tft.setTextColor(COLOR_CAUTION, COLOR_BG);
@@ -485,21 +484,6 @@ void DisplayManager::drawWarnings(VehicleData &data)
             tft.printf("\u0021");                                 // Gas pump icon
         }
         last_warning_low_fuel = data.warning_low_fuel;
-    }
-
-    // Low beam info (Abblendlicht)
-    if (data.low_beam_on != last_low_beam_on)
-    {
-        tft.fillRect(warningX + spacing * 4, warningY, 34, 38, COLOR_BG);
-        if (data.low_beam_on)
-        {
-            tft.setTextColor(COLOR_INFO, COLOR_BG);
-            tft.setFreeFont(ICONS18FONT);
-            tft.setCursor(warningX + spacing * 4, warningY + 30); // Adjust Y for baseline
-            tft.printf("\u002D");                                 // Low beam icon
-            tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-        }
-        last_low_beam_on = data.low_beam_on;
     }
     tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
 }
@@ -582,13 +566,15 @@ void DisplayManager::drawCenterData(VehicleData &data)
 
         // Determine which unit to display
         bool isIdleMode = (data.instant_consumption < 0);
+        bool lastIsIdleMode = (last_instant_consumption < 0);
+        bool idleModeChanged = (isIdleMode != lastIsIdleMode);
         const char *unitText = isIdleMode ? "l/h" : "l/100km";
 
-        if (modeChanged || tripChanged || instantChanged || avgChanged)
+        if (modeChanged || tripChanged || instantChanged || avgChanged || idleModeChanged)
         {
             if (modeChanged || tripChanged)
             {
-                tft.fillRect(10, 75, 300, 310, COLOR_BG); // Clear entire center area
+                tft.fillRect(0, 75, 320, 310, COLOR_BG); // Clear entire center area
 
                 // Draw title with trip indicator
                 tft.setFreeFont(&__Roboto_Regular14pt8b);
@@ -674,8 +660,9 @@ void DisplayManager::drawCenterData(VehicleData &data)
             }
 
             // Draw unit label at the bottom in small font
-            if (modeChanged || tripChanged || instantChanged)
+            if (modeChanged || tripChanged || idleModeChanged)
             {
+                tft.fillRect(60, 338, 200, 28, COLOR_BG);
                 tft.setFreeFont(ROBOTO14FONT);
                 tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
                 tft.setTextDatum(MC_DATUM); // Middle center alignment
@@ -852,7 +839,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
             {
                 tft.setFreeFont(ICONS24FONT);
                 tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-                tft.setCursor(70, avgSpeedY + 4);
+                tft.setCursor(60, avgSpeedY + 4);
                 tft.printf("\u0029"); // Average icon
             }
 
@@ -862,7 +849,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
                 char avgSpeedStr[20];
                 tft.setFreeFont(FREESANS24FONT);
                 sprintf(avgSpeedStr, "%.0f km/h", currentTrip.average_speed);
-                tft.setCursor(130, avgSpeedY);
+                tft.setCursor(120, avgSpeedY);
                 avgSpeedPrint.print(avgSpeedStr);
             }
 
@@ -874,7 +861,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
             {
                 tft.setFreeFont(ICONS24FONT);
                 tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-                tft.setCursor(70, timeY + 2);
+                tft.setCursor(60, timeY + 2);
                 tft.printf("\u0024"); // Time icon
             }
 
@@ -888,7 +875,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
                 char timeStr[20];
                 tft.setFreeFont(FREESANS24FONT);
                 sprintf(timeStr, "%u:%02u h", hours, minutes);
-                tft.setCursor(130, timeY);
+                tft.setCursor(120, timeY);
                 timeDrivenPrint.print(timeStr);
             }
 
@@ -952,6 +939,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
         // Prepare value string with center padding to keep text centered and avoid artifacts
         char tempStr[10];
         char valueStr[10];
+        int leftPad = 0, rightPad = 0;
         if (mode == CenterPage::Speed || mode == CenterPage::DistanceToEmpty)
         {
             // Speed, DTE - no decimals
@@ -959,8 +947,8 @@ void DisplayManager::drawCenterData(VehicleData &data)
             // Center in 5-character field
             int len = strlen(tempStr);
             int totalPad = 5 - len;
-            int leftPad = totalPad / 2;
-            int rightPad = totalPad - leftPad; // Give extra char to right when odd
+            leftPad = totalPad / 2;
+            rightPad = totalPad - leftPad; // Give extra char to right when odd
             sprintf(valueStr, "%*s%s%*s", leftPad, "", tempStr, rightPad, "");
         }
         else
@@ -970,13 +958,28 @@ void DisplayManager::drawCenterData(VehicleData &data)
             // Center in 6-character field
             int len = strlen(tempStr);
             int totalPad = 6 - len;
-            int leftPad = totalPad / 2;
-            int rightPad = totalPad - leftPad; // Give extra char to right when odd
+            leftPad = totalPad / 2;
+            rightPad = totalPad - leftPad; // Give extra char to right when odd
             sprintf(valueStr, "%*s%s%*s", leftPad, "", tempStr, rightPad, "");
         }
 
+        // When padding is uneven (odd totalPad), shift draw position so the digit content
+        // remains pixel-centered. Compute using actual measured widths so space vs digit
+        // width differences are handled correctly.
+        // With MC_DATUM at drawX: digit center = drawX - totalW/2 + leftPadW + digitW/2 = 160
+        // => drawX = 160 + (totalW - 2*leftPadW - digitW) / 2
+        int totalW = tft.textWidth(valueStr);
+        int digitW = tft.textWidth(tempStr);
+        char leftPadStr[10] = {};
+        if (leftPad > 0)
+        {
+            memset(leftPadStr, ' ', leftPad);
+        }
+        int leftPadW = tft.textWidth(leftPadStr);
+        int drawX = 160 + (totalW - 2 * leftPadW - digitW) / 2;
+
         // Draw centered value - monospace font with fixed width ensures clean overwriting
-        tft.drawString(valueStr, 160, 215); // Centered at x=160, y=215
+        tft.drawString(valueStr, drawX, 215); // Centered at x=160, y=215
 
         tft.setTextSize(1);         // Reset to normal size
         tft.setTextDatum(TL_DATUM); // Reset datum
@@ -1250,14 +1253,6 @@ void DisplayManager::drawCarVisualization(VehicleData &data)
 
     if (needsRedraw)
     {
-        const int carW = 116;
-        const int carH = 234;
-        if (last_door_driver || last_door_passenger || last_door_rear_left || last_door_rear_right || last_door_hood || last_door_trunk)
-        {
-            // If any door was previously open, clear with background color to remove old door images
-            tft.fillRect(carX, carY, carW, carH, COLOR_BG);
-        }
-
         // Set PNG position for callback
         png_xpos = carX;
         png_ypos = carY;
