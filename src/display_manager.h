@@ -121,6 +121,8 @@ private:
     bool last_door_hood;
     bool last_door_trunk;
     bool last_car_visualization_shown;
+    bool doorVisualizationDismissed; // user pressed OK to hide door graphic
+    uint8_t doorsOpenAtDismiss;      // bitmask of doors that were open when dismissed
 
     // Warning state tracking
     bool last_warning_low_fuel;
@@ -212,6 +214,10 @@ public:
     // Text warning overlay
     void dismissTextWarning(); // Skip current text warning (OK button)
     bool isTextWarningActive() const { return twqCount > 0; }
+
+    // Door visualization dismiss
+    void dismissDoorVisualization(); // Hide door graphic until a new door opens
+    bool isDoorVisualizationActive() const { return last_car_visualization_shown; }
 
     // Display mode query (for power management)
     DisplayMode getDisplayMode() const { return currentDisplayMode; }

@@ -214,6 +214,11 @@ void loop()
                 display.dismissTextWarning();
                 Serial.println("Steering: OK → Dismiss text warning");
             }
+            else if (display.isDoorVisualizationActive())
+            {
+                display.dismissDoorVisualization();
+                Serial.println("Steering: OK → Dismiss door visualization");
+            }
             else
             {
                 display.cycleTripDisplay();

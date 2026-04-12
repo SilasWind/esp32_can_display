@@ -123,6 +123,8 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
     last_door_hood = false;
     last_door_trunk = false;
     last_car_visualization_shown = false;
+    doorVisualizationDismissed = false;
+    doorsOpenAtDismiss = 0;
 
     // Display mode
     currentDisplayMode = DisplayMode::FULL;
@@ -459,7 +461,20 @@ void DisplayManager::update(VehicleData &data)
                 bool anyDoorOpen = data.door_driver || data.door_passenger || data.door_rear_left ||
                                    data.door_rear_right || data.door_hood || data.door_trunk;
 
-                if (anyDoorOpen)
+                // Build current doors bitmask and clear dismiss if a new door has opened
+                uint8_t currentDoorsMask = (data.door_driver    ? 0x01 : 0) |
+                                           (data.door_passenger ? 0x02 : 0) |
+                                           (data.door_rear_left ? 0x04 : 0) |
+                                           (data.door_rear_right? 0x08 : 0) |
+                                           (data.door_hood      ? 0x10 : 0) |
+                                           (data.door_trunk     ? 0x20 : 0);
+                if (doorVisualizationDismissed && (currentDoorsMask & ~doorsOpenAtDismiss))
+                {
+                    // A door that was closed at dismiss time has since opened
+                    doorVisualizationDismissed = false;
+                }
+
+                if (anyDoorOpen && !doorVisualizationDismissed)
                 {
                     // Only clear center area when transitioning from center data to car visualization
                     if (!last_car_visualization_shown)
@@ -1200,6 +1215,26 @@ void DisplayManager::drawTextWarningOverlay(const char *message)
     tft.drawString("OK zum Bestätigen", 160, 378);
 
     tft.setTextDatum(TL_DATUM); // reset datum
+}
+
+void DisplayManager::dismissDoorVisualization()
+{
+    if (last_car_visualization_shown)
+    {
+        // Record which doors are open right now so we can detect NEW door opens later
+        doorsOpenAtDismiss = (last_door_driver     ? 0x01 : 0) |
+                             (last_door_passenger  ? 0x02 : 0) |
+                             (last_door_rear_left  ? 0x04 : 0) |
+                             (last_door_rear_right ? 0x08 : 0) |
+                             (last_door_hood       ? 0x10 : 0) |
+                             (last_door_trunk      ? 0x20 : 0);
+        doorVisualizationDismissed = true;
+
+        // Clear the center area and force normal center data to redraw
+        tft.fillRect(0, 71, 320, 313, COLOR_BG);
+        last_car_visualization_shown = false;
+        last_center_mode = -1;
+    }
 }
 
 void DisplayManager::dismissTextWarning()
