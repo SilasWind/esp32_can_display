@@ -96,10 +96,6 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
     last_instant_consumption = -999;
     last_average_consumption = -999;
 
-    // BLE connection state
-    bleConnected = false;
-    last_bleConnected = false;
-
     // Warning state tracking
     last_warning_low_fuel = false;
     last_warning_oil_pressure = false;
@@ -172,6 +168,87 @@ void DisplayManager::begin()
     Serial.println("✓ Display initialized");
 }
 
+void DisplayManager::fillDemoData(VehicleData &data)
+{
+    float t = millis() / 1000.0f; // seconds since boot
+
+    data.ignition_on = true;
+    data.data_valid = true;
+    data.last_can_message_time = millis();
+    data.last_can_activity_time = millis();
+    data.low_beam_on = false;
+    data.raw_dimming_level = 0;
+    data.dimming_level = 100;
+
+    // Doors: staggered 2-second open windows within an 8 s cycle
+    if (millis() < 5000UL)
+    {
+        data.door_driver = (fmodf(t, 8.0f) < 2.0f);
+        data.door_passenger = (fmodf(t + 2.0f, 8.0f) < 2.0f);
+        data.door_rear_left = (fmodf(t + 4.0f, 8.0f) < 2.0f);
+        data.door_rear_right = (fmodf(t + 6.0f, 8.0f) < 2.0f);
+        data.door_hood = (fmodf(t + 1.0f, 16.0f) < 2.0f);
+        data.door_trunk = (fmodf(t + 9.0f, 16.0f) < 2.0f);
+    }
+    else
+    {
+        data.door_driver = false;
+        data.door_passenger = false;
+        data.door_rear_left = false;
+        data.door_rear_right = false;
+        data.door_hood = false;
+        data.door_trunk = false;
+    }
+
+    // Speed: 0..200 km/h, 20 s period
+    data.speed = 100.0f + 100.0f * sinf(t * (2.0f * (float)M_PI / 20.0f));
+    data.displayed_speed = roundf(data.speed);
+
+    // Outside temp: -10..40 °C, 30 s period (crosses 4 ° to show/hide snowflake)
+    data.outside_temp = 15.0f + 25.0f * sinf(t * (2.0f * (float)M_PI / 30.0f));
+
+    // Coolant / oil temps
+    data.coolant_temp = 70.0f + 50.0f * sinf(t * (2.0f * (float)M_PI / 40.0f));
+    data.oil_temp = 90.0f + 70.0f * sinf(t * (2.0f * (float)M_PI / 50.0f));
+
+    // Fuel & range
+    data.fuel_level = 35.0f + 25.0f * sinf(t * (2.0f * (float)M_PI / 60.0f));
+    data.distance_to_empty = 425.0f + 375.0f * sinf(t * (2.0f * (float)M_PI / 60.0f));
+
+    // Instant consumption: -5..25 l/100km  (negative = l/h at idle)
+    data.instant_consumption = 10.0f + 15.0f * sinf(t * (2.0f * (float)M_PI / 15.0f));
+
+    // Trip 1
+    data.trip1.average_consumption = 8.0f + 4.0f * sinf(t * (2.0f * (float)M_PI / 25.0f));
+    data.trip1.average_speed = 75.0f + 45.0f * sinf(t * (2.0f * (float)M_PI / 20.0f));
+    data.trip1.time_driven = (uint32_t)fmodf(t * 10.0f, 86400.0f);
+    data.trip1.distance = fmodf(t * 2.0f, 999.9f);
+    data.trip1.fuel_used = data.trip1.distance * data.trip1.average_consumption / 100.0f;
+
+    // Trip 2
+    data.trip2.average_consumption = 7.0f + 3.0f * sinf(t * (2.0f * (float)M_PI / 35.0f));
+    data.trip2.average_speed = 65.0f + 35.0f * sinf(t * (2.0f * (float)M_PI / 25.0f));
+    data.trip2.time_driven = (uint32_t)fmodf(t * 6.0f, 86400.0f);
+    data.trip2.distance = fmodf(t * 1.3f, 999.9f);
+    data.trip2.fuel_used = data.trip2.distance * data.trip2.average_consumption / 100.0f;
+
+    // Odometer
+    data.odometer = 150000UL + (uint32_t)(t / 3.6f);
+
+    // Cruise control: active 10 s on, 10 s off
+    bool cruiseActive = (((uint32_t)(t / 10.0f)) % 2 == 0);
+    data.cruise_set_speed = cruiseActive ? 110.0f : 0.0f;
+    data.cruise_control_status = cruiseActive ? 1 : 0;
+
+    // Warnings: each on for 3 s out of every 10 s, staggered
+    data.warning_oil_pressure = (fmodf(t, 10.0f) < 3.0f);
+    data.warning_coolant = (fmodf(t + 2.5f, 10.0f) < 3.0f);
+    data.warning_washer_fluid = (fmodf(t + 5.0f, 10.0f) < 3.0f);
+    data.warning_low_fuel = (fmodf(t + 7.5f, 10.0f) < 3.0f);
+    data.warning_brake = 0;
+    data.rpm = 800.0f + 5200.0f * (0.5f + 0.5f * sinf(t * (2.0f * (float)M_PI / 12.0f)));
+}
+
 void DisplayManager::setDayBrightness(int level)
 {
     // level is 5-100 (percentage), minimum 5% to keep display visible
@@ -226,6 +303,12 @@ void DisplayManager::backlightOff()
 
 void DisplayManager::update(VehicleData &data)
 {
+    // In debug mode, override vehicle data with animated demo values
+    if (debugMode)
+    {
+        fillDemoData(data);
+    }
+
     // Update display mode based on ignition and CAN bus state
     updateDisplayMode(data);
 
@@ -323,7 +406,6 @@ void DisplayManager::update(VehicleData &data)
                 drawCenterData(data);
             }
             drawOutsideTemp(data);
-            drawBluetoothIcon();
             drawCruiseControl(data);
             drawTripOdometer(data);
             break;
@@ -986,31 +1068,6 @@ void DisplayManager::drawOutsideTemp(VehicleData &data)
     }
 }
 
-void DisplayManager::drawBluetoothIcon()
-{
-    if (bleConnected == last_bleConnected)
-        return;
-
-    // Clear the BT icon area (left of temperature, same row)
-    tft.fillRect(0, 390, 85, 35, COLOR_BG);
-
-    if (bleConnected)
-    {
-        // Draw BT icon (codepoint 0x30 in Icons18 custom font)
-        tft.setFreeFont(ICONS18FONT);
-        tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-        tft.setCursor(12, 424); // Same baseline as snowflake icon
-        tft.printf("\u0030");   // Bluetooth icon
-    }
-
-    last_bleConnected = bleConnected;
-}
-
-void DisplayManager::setBleConnected(bool connected)
-{
-    bleConnected = connected;
-}
-
 void DisplayManager::drawCruiseControl(VehicleData &data)
 {
     // Bottom left: Cruise control speed
@@ -1371,7 +1428,6 @@ void DisplayManager::updateDisplayMode(VehicleData &data)
             last_oil_temp = -999;
             last_instant_consumption = -999;
             last_average_consumption = -999;
-            last_bleConnected = !bleConnected; // Force BT icon redraw
 
             // Reset door tracking to force car visualization redraw
             last_door_driver = !data.door_driver;
@@ -1439,7 +1495,6 @@ void DisplayManager::toggleMenu()
         last_hours = -1;
         last_minutes = -1;
         last_door_open = false;
-        last_bleConnected = !bleConnected; // Force BT icon redraw
         last_warning_low_fuel = !last_warning_low_fuel;
         last_warning_oil_pressure = !last_warning_oil_pressure;
         last_warning_coolant = !last_warning_coolant;
