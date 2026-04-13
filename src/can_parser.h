@@ -118,6 +118,10 @@ private:
     unsigned long startTime;
     void logCANMessage(const twai_message_t &msg);
 
+#ifdef SAVVYCAN_MODE
+    void sendGVRETFrame(const twai_message_t &msg);
+#endif
+
     // Power optimization: adjustable message processing rate
     int maxMessagesPerUpdate;
 

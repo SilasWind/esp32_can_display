@@ -1,14 +1,22 @@
 #include <Arduino.h>
 #include "can_parser.h"
-#include "display_manager.h"
 #include <esp_wifi.h>
 #include <esp_bt.h>
 
 // Debug mode - enables GPIO button fallback (for testing without car)
 // #define DEBUG_MODE
 
+// SavvyCAN live streaming mode - speaks GVRET binary protocol over Serial at 1 Mbps.
+// Build with: pio run -e savvycan
+// When active, the display is disabled to free resources for serial throughput.
+// #define SAVVYCAN_MODE
+
 #ifdef DEBUG_MODE
 #include "button_manager.h"
+#endif
+
+#ifndef SAVVYCAN_MODE
+#include "display_manager.h"
 #endif
 
 // Power management
@@ -28,12 +36,16 @@
 
 // Create objects
 CANParser canParser;
+
+#ifndef SAVVYCAN_MODE
 DisplayManager display;
+#endif
 
 #ifdef DEBUG_MODE
 ButtonManager buttons;
 #endif
 
+#ifndef SAVVYCAN_MODE
 // Button debouncing for CAN steering wheel buttons
 uint8_t lastSteeringButton = SW_BTN_NO_BUTTON;
 unsigned long lastButtonTime = 0;
@@ -44,10 +56,15 @@ unsigned long okButtonPressTime = 0;
 bool okLongPressHandled = false;
 bool okShortPressHandled = false;
 const unsigned long OK_LONG_PRESS_MS = 2000; // 2 seconds
+#endif
 
 void setup()
 {
+#ifdef SAVVYCAN_MODE
+    Serial.begin(1000000);
+#else
     Serial.begin(115200);
+#endif
 
     // Disable WiFi and Bluetooth to save power
     esp_wifi_stop();
@@ -66,6 +83,7 @@ void setup()
 
     // Initialize display (backlight turns on automatically at 100%)
     Serial.println("Initializing display...");
+#ifndef SAVVYCAN_MODE
     display.begin();
 #ifdef DEBUG_MODE
     display.setDebugMode(true);
@@ -74,6 +92,9 @@ void setup()
     // Set clock to compile-time (= upload time) automatically
     display.setTime(BUILD_HOUR, BUILD_MIN + 1);
     Serial.printf("✓ Time initialized to build time: %02d:%02d\n", BUILD_HOUR, BUILD_MIN);
+#else
+    Serial.println("Display disabled (SAVVYCAN_MODE)");
+#endif
 
     // Initialize CAN
     Serial.println("Initializing CAN...");
@@ -87,6 +108,27 @@ void setup()
 
 void loop()
 {
+#ifdef SAVVYCAN_MODE
+    // GVRET handshake: respond to SavvyCAN connection probes
+    if (Serial.available() > 0)
+    {
+        uint8_t cmd = (uint8_t)Serial.read();
+        if (cmd == 0xE7)
+        {
+            // SavvyCAN device-info request: respond with GVRET identification string
+            Serial.write("\xF1\x00\xF1\x00\xF1\x00\xF1\x00\xF1\x00\xF1\x00\xF1\x00\xF1\x00\nNO CAN SETUP POSSIBLE\n");
+        }
+        else if (cmd == 0xE5)
+        {
+            // SavvyCAN bus-count request: respond with 1 bus
+            Serial.write("\xF1\x01\x01", 3);
+        }
+    }
+
+    // Update CAN data (GVRET frames are sent from within canParser.update())
+    canParser.update();
+
+#else
     // Handle serial commands (e.g., "TIME HH:MM" to set clock)
     if (Serial.available() > 0)
     {
@@ -345,4 +387,6 @@ void loop()
     {
         delay(100); // 100ms delay = ~10 Hz update rate (sufficient for CAN monitoring)
     }
+
+#endif // SAVVYCAN_MODE
 }

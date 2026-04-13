@@ -240,6 +240,10 @@ void CANParser::update()
             logCANMessage(message);
         }
 
+#ifdef SAVVYCAN_MODE
+        sendGVRETFrame(message);
+#endif
+
         switch (message.identifier)
         {
         case MOTOR_1_ID: // Motor_1 (0x280): Engine RPM
@@ -730,3 +734,59 @@ void CANParser::logCANMessage(const twai_message_t &msg)
 
     Serial.println();
 }
+
+#ifdef SAVVYCAN_MODE
+void CANParser::sendGVRETFrame(const twai_message_t &msg)
+{
+    // GVRET binary frame format used by SavvyCAN:
+    //   Byte 0:    0xF1  (start of frame marker)
+    //   Byte 1:    0x00  (command: CAN frame)
+    //   Bytes 2-5: timestamp (uint32_t, little-endian, microseconds)
+    //   Bytes 6-9: CAN ID   (uint32_t, little-endian; bit 31 set = extended frame)
+    //   Byte 10:   DLC
+    //   Bytes 11…: data bytes
+    //   Trailing:  0x00  (end marker)
+
+    uint8_t frame[13 + 8]; // maximum frame size
+    uint8_t idx = 0;
+
+    uint32_t timestamp = (uint32_t)micros();
+
+    // Build CAN ID word: set bit 31 for extended frames
+    uint32_t canId = msg.identifier;
+    if (msg.extd)
+    {
+        canId |= 0x80000000UL;
+    }
+
+    frame[idx++] = 0xF1;
+    frame[idx++] = 0x00;
+
+    // Timestamp (little-endian)
+    frame[idx++] = (uint8_t)(timestamp & 0xFF);
+    frame[idx++] = (uint8_t)((timestamp >> 8) & 0xFF);
+    frame[idx++] = (uint8_t)((timestamp >> 16) & 0xFF);
+    frame[idx++] = (uint8_t)((timestamp >> 24) & 0xFF);
+
+    // CAN ID (little-endian)
+    frame[idx++] = (uint8_t)(canId & 0xFF);
+    frame[idx++] = (uint8_t)((canId >> 8) & 0xFF);
+    frame[idx++] = (uint8_t)((canId >> 16) & 0xFF);
+    frame[idx++] = (uint8_t)((canId >> 24) & 0xFF);
+
+    // DLC
+    uint8_t dlc = msg.data_length_code;
+    frame[idx++] = dlc;
+
+    // Data bytes
+    for (uint8_t i = 0; i < dlc; i++)
+    {
+        frame[idx++] = msg.data[i];
+    }
+
+    // End marker
+    frame[idx++] = 0x00;
+
+    Serial.write(frame, idx);
+}
+#endif
