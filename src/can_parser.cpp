@@ -53,7 +53,9 @@ CANParser::CANParser()
     data.odometer = prefs.getUInt("odometer", 0);
     prefs.end();
 
+#ifndef SAVVYCAN_MODE
     Serial.printf("Loaded odometer from NVS: %u km\n", data.odometer);
+#endif
 
     // Initialize trip data
     data.trip1 = {0};
@@ -115,22 +117,30 @@ void CANParser::begin()
     // Install TWAI driver
     if (twai_driver_install(&g_config, &t_config, &f_config) == ESP_OK)
     {
+#ifndef SAVVYCAN_MODE
         Serial.println("✓ CAN driver installed");
+#endif
     }
     else
     {
+#ifndef SAVVYCAN_MODE
         Serial.println("✗ Failed to install CAN driver");
+#endif
         return;
     }
 
     // Start TWAI driver
     if (twai_start() == ESP_OK)
     {
+#ifndef SAVVYCAN_MODE
         Serial.println("✓ CAN started");
+#endif
     }
     else
     {
+#ifndef SAVVYCAN_MODE
         Serial.println("✗ Failed to start CAN");
+#endif
     }
 
     // Record start time for logging timestamps
@@ -143,26 +153,36 @@ void CANParser::begin()
 
 void CANParser::reinitializeTWAI()
 {
+#ifndef SAVVYCAN_MODE
     Serial.println("Reinitializing TWAI driver...");
+#endif
 
     // Stop TWAI driver
     if (twai_stop() == ESP_OK)
     {
+#ifndef SAVVYCAN_MODE
         Serial.println("✓ CAN stopped");
+#endif
     }
     else
     {
+#ifndef SAVVYCAN_MODE
         Serial.println("⚠ Failed to stop CAN (may already be stopped)");
+#endif
     }
 
     // Uninstall TWAI driver
     if (twai_driver_uninstall() == ESP_OK)
     {
+#ifndef SAVVYCAN_MODE
         Serial.println("✓ CAN driver uninstalled");
+#endif
     }
     else
     {
+#ifndef SAVVYCAN_MODE
         Serial.println("✗ Failed to uninstall CAN driver");
+#endif
     }
 
     // Small delay to allow hardware to reset
@@ -180,22 +200,30 @@ void CANParser::reinitializeTWAI()
     // Install TWAI driver
     if (twai_driver_install(&g_config, &t_config, &f_config) == ESP_OK)
     {
+#ifndef SAVVYCAN_MODE
         Serial.println("✓ CAN driver reinstalled");
+#endif
     }
     else
     {
+#ifndef SAVVYCAN_MODE
         Serial.println("✗ Failed to reinstall CAN driver");
+#endif
         return;
     }
 
     // Start TWAI driver
     if (twai_start() == ESP_OK)
     {
+#ifndef SAVVYCAN_MODE
         Serial.println("✓ CAN restarted");
+#endif
     }
     else
     {
+#ifndef SAVVYCAN_MODE
         Serial.println("✗ Failed to restart CAN");
+#endif
     }
 }
 
@@ -206,7 +234,9 @@ void CANParser::update()
     if (network_synced && data.last_can_message_time > 0 &&
         (now - data.last_can_message_time) > NETWORK_SYNC_TIMEOUT)
     {
+#ifndef SAVVYCAN_MODE
         Serial.println("⚠ CAN network sync lost - reinitializing TWAI");
+#endif
         network_synced = false;
         reinitializeTWAI();
         last_sync_check_time = now;
@@ -230,7 +260,9 @@ void CANParser::update()
         // Mark network as synced when receiving messages
         if (!network_synced)
         {
+#ifndef SAVVYCAN_MODE
             Serial.println("✓ CAN network sync restored");
+#endif
             network_synced = true;
         }
 
@@ -388,7 +420,9 @@ void CANParser::update()
                 // Reset activity timer to prevent repeated resets
                 data.last_can_activity_time = millis();
 
+#ifndef SAVVYCAN_MODE
                 Serial.println("Trip 1 auto-reset (30 min timeout)");
+#endif
             }
         }
     }
@@ -420,7 +454,9 @@ void CANParser::parseFuelMessage(twai_message_t &msg)
         if (overflow_flag && !last_overflow_flag)
         {
             fuel_diff_ul = (32768 - last_fuel_counter) + fuel_counter;
+#ifndef SAVVYCAN_MODE
             Serial.println("⚠ Fuel counter overflow (MO5_UeberlVerb)");
+#endif
         }
         else if (fuel_counter >= last_fuel_counter)
         {
@@ -428,7 +464,9 @@ void CANParser::parseFuelMessage(twai_message_t &msg)
         }
         else
         {
+#ifndef SAVVYCAN_MODE
             Serial.println("⚠ Counter decreased unexpectedly (MO5_Verbrauch)");
+#endif
             fuel_diff_ul = 0;
         }
 
@@ -535,7 +573,9 @@ void CANParser::resetTrip(int tripNum)
         data.trip1.time_driven = 0;
         trip1_time_fractional = 0.0;
         trip1_last_update = millis();
+#ifndef SAVVYCAN_MODE
         Serial.println("Trip 1 reset");
+#endif
     }
     else if (tripNum == 2)
     {
@@ -547,11 +587,15 @@ void CANParser::resetTrip(int tripNum)
         data.trip2.time_driven = 0;
         trip2_time_fractional = 0.0;
         trip2_last_update = millis();
+#ifndef SAVVYCAN_MODE
         Serial.println("Trip 2 reset");
+#endif
     }
     else
     {
+#ifndef SAVVYCAN_MODE
         Serial.printf("Invalid trip number: %d (must be 1 or 2)\n", tripNum);
+#endif
     }
 }
 
@@ -631,7 +675,9 @@ void CANParser::parseOdometerMessage(twai_message_t &msg)
 
         last_saved_odometer = data.odometer;
         last_odometer_save_time = now;
+#ifndef SAVVYCAN_MODE
         Serial.printf("Odometer saved to NVS: %u km\n", data.odometer);
+#endif
     }
 }
 

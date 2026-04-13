@@ -65,11 +65,15 @@ void setup()
     esp_wifi_stop();
     esp_wifi_deinit();
     esp_bt_controller_disable();
+#ifndef SAVVYCAN_MODE
     Serial.println("✓ WiFi and Bluetooth disabled for power saving");
+#endif
 
     // Start at high CPU frequency for initialization
     setCpuFrequencyMhz(CPU_FREQ_HIGH);
+#ifndef SAVVYCAN_MODE
     Serial.printf("CPU frequency: %d MHz\n", getCpuFrequencyMhz());
+#endif
 
 #ifdef DEBUG_MODE
     // Initialize GPIO buttons (debug/testing only)
@@ -77,8 +81,8 @@ void setup()
 #endif
 
     // Initialize display (backlight turns on automatically at 100%)
-    Serial.println("Initializing display...");
 #ifndef SAVVYCAN_MODE
+    Serial.println("Initializing display...");
     display.begin();
 #ifdef DEBUG_MODE
     display.setDebugMode(true);
@@ -87,36 +91,100 @@ void setup()
     // Set clock to compile-time (= upload time) automatically
     display.setTime(BUILD_HOUR, BUILD_MIN + 1);
     Serial.printf("✓ Time initialized to build time: %02d:%02d\n", BUILD_HOUR, BUILD_MIN);
-#else
-    Serial.println("Display disabled (SAVVYCAN_MODE)");
 #endif
 
     // Initialize CAN
+#ifndef SAVVYCAN_MODE
     Serial.println("Initializing CAN...");
+#endif
     canParser.begin();
 
     // canParser.enableLogging();
 
+#ifndef SAVVYCAN_MODE
     Serial.println("Setup complete!");
     Serial.println("Backlight: 100% (default)");
+#endif
 }
 
 void loop()
 {
 #ifdef SAVVYCAN_MODE
-    // GVRET handshake: respond to SavvyCAN connection probes
-    if (Serial.available() > 0)
+    // GVRET protocol handler: dispatch commands from SavvyCAN.
+    // SavvyCAN marks the connection CONNECTED after receiving a valid GET_CANBUS_PARAMS
+    // response (0xF1 0x06), and keeps it alive by sending GET_NUM_BUSES (0xF1 0x09)
+    // every 250 ms as a comm-validation heartbeat.
+    while (Serial.available() > 0)
     {
-        uint8_t cmd = (uint8_t)Serial.read();
-        if (cmd == 0xE7)
+        uint8_t b = (uint8_t)Serial.read();
+        if (b == 0xE7)
         {
-            // SavvyCAN device-info request: respond with GVRET identification string
-            Serial.write(GVRET_DEVICE_INFO);
+            // Reset command: clear streaming state, no response required.
         }
-        else if (cmd == 0xE5)
+        else if (b == 0xF1)
         {
-            // SavvyCAN bus-count request: respond with 1 bus
-            Serial.write("\xF1\x01\x01", 3);
+            // Two-byte command: the second byte is always already buffered
+            // (SavvyCAN sends the whole probe burst at once).
+            unsigned long t0 = millis();
+            while (!Serial.available() && (millis() - t0) < 5) {}
+            if (!Serial.available()) break;
+            uint8_t cmd = (uint8_t)Serial.read();
+            switch (cmd)
+            {
+            case 0x01: // TIME_SYNC
+            {
+                uint32_t ts = millis();
+                uint8_t r[6] = {0xF1, 0x01,
+                                (uint8_t)(ts),        (uint8_t)(ts >> 8),
+                                (uint8_t)(ts >> 16),  (uint8_t)(ts >> 24)};
+                Serial.write(r, 6);
+                break;
+            }
+            case 0x06: // GET_CANBUS_PARAMS – SavvyCAN transitions to CONNECTED on receipt
+            {
+                const uint32_t baud = 500000;
+                uint8_t r[12] = {
+                    0xF1, 0x06,
+                    0x11,                          // bus0: enabled=1, listenOnly=1
+                    (uint8_t)(baud),       (uint8_t)(baud >> 8),
+                    (uint8_t)(baud >> 16), (uint8_t)(baud >> 24),
+                    0x00,                          // bus1: disabled
+                    0x00, 0x00, 0x00, 0x00         // bus1 baud = 0
+                };
+                Serial.write(r, 12);
+                break;
+            }
+            case 0x07: // GET_DEVICE_INFO
+            {
+                uint8_t r[8] = {0xF1, 0x07,
+                                0x01, 0x00,  // build number = 1 (LSB first)
+                                0x00,        // eeprom version
+                                0x00,        // file type
+                                0x00,        // auto-log flag
+                                0x00};       // single-wire mode
+                Serial.write(r, 8);
+                break;
+            }
+            case 0x09: // GET_NUM_BUSES / comm-validation heartbeat (every 250 ms)
+            {
+                uint8_t r[3] = {0xF1, 0x09, 0x01};
+                Serial.write(r, 3);
+                break;
+            }
+            case 0x0C: // SET_SYSTEM_TYPE – no response needed, no extra payload
+                break;
+            case 0x0D: // GET_EXT_BUSES – respond with all-zero extended bus info
+            {
+                uint8_t r[17] = {0xF1, 0x0D,
+                                 0, 0, 0, 0, 0,   // SWCAN: disabled, baud=0
+                                 0, 0, 0, 0, 0,   // LIN1:  disabled, baud=0
+                                 0, 0, 0, 0, 0};  // LIN2:  disabled, baud=0
+                Serial.write(r, 17);
+                break;
+            }
+            default:
+                break;
+            }
         }
     }
 
