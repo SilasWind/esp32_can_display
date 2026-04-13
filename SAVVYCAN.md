@@ -40,6 +40,26 @@ pio device monitor --baud 1000000
 
 SavvyCAN will send the `0xE7` handshake byte automatically. The ESP32 responds with the GVRET device-info string, and live CAN frames start flowing immediately.
 
+## Troubleshooting
+
+### "Permission error on serial port" in SavvyCAN (Linux)
+
+SavvyCAN cannot open the serial port because your user account lacks permission to access it. Add your user to the `dialout` group:
+
+```bash
+sudo usermod -a -G dialout $USER
+```
+
+**Log out and log back in** (or reboot) for the group change to take effect, then try connecting again.
+
+You can verify access beforehand with:
+
+```bash
+ls -l /dev/ttyUSB0   # or /dev/ttyACM0 — whichever your ESP32 appears as
+```
+
+The device should be owned by `root:dialout`. After adding yourself to `dialout` you will have read/write access.
+
 ## Notes
 
 - **Display disabled**: All TFT rendering is skipped in SAVVYCAN_MODE. The backlight may still turn on briefly during boot but no frames are drawn.
