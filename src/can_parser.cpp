@@ -736,6 +736,10 @@ void CANParser::logCANMessage(const twai_message_t &msg)
 }
 
 #ifdef SAVVYCAN_MODE
+// Fixed header size: SOF(1) + cmd(1) + timestamp(4) + CAN ID(4) + DLC(1) = 11 bytes, plus end marker(1)
+static const uint8_t GVRET_HEADER_SIZE = 11;
+static const uint8_t MAX_CAN_DATA_LEN = 8;
+
 void CANParser::sendGVRETFrame(const twai_message_t &msg)
 {
     // GVRET binary frame format used by SavvyCAN:
@@ -747,7 +751,7 @@ void CANParser::sendGVRETFrame(const twai_message_t &msg)
     //   Bytes 11…: data bytes
     //   Trailing:  0x00  (end marker)
 
-    uint8_t frame[13 + 8]; // maximum frame size
+    uint8_t frame[GVRET_HEADER_SIZE + MAX_CAN_DATA_LEN + 1]; // +1 for end marker
     uint8_t idx = 0;
 
     uint32_t timestamp = (uint32_t)micros();

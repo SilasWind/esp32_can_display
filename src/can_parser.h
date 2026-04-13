@@ -4,6 +4,14 @@
 #include <Arduino.h>
 #include "driver/twai.h"
 
+#ifdef SAVVYCAN_MODE
+// GVRET device-info response sent when SavvyCAN sends the 0xE7 handshake byte.
+// The leading 0xF1/0x00 pairs are required by the GVRET framing spec; the trailing
+// string is displayed by SavvyCAN in its connection dialog.
+#define GVRET_DEVICE_INFO \
+    "\xF1\x00\xF1\x00\xF1\x00\xF1\x00\xF1\x00\xF1\x00\xF1\x00\xF1\x00\nNO CAN SETUP POSSIBLE\n"
+#endif
+
 // Structure to hold trip data
 struct TripData
 {

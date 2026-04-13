@@ -116,7 +116,7 @@ void loop()
         if (cmd == 0xE7)
         {
             // SavvyCAN device-info request: respond with GVRET identification string
-            Serial.write("\xF1\x00\xF1\x00\xF1\x00\xF1\x00\xF1\x00\xF1\x00\xF1\x00\xF1\x00\nNO CAN SETUP POSSIBLE\n");
+            Serial.write(GVRET_DEVICE_INFO);
         }
         else if (cmd == 0xE5)
         {
