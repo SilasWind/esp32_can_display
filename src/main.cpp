@@ -7,8 +7,8 @@
 // #define DEBUG_MODE
 
 // SavvyCAN live streaming mode - speaks GVRET binary protocol over Serial at 1 Mbps.
-// Build with: pio run -e savvycan
-// When active, the display is disabled to free resources for serial throughput.
+// Uncomment the line below to enable. When active, the display is disabled to free
+// resources for serial throughput.
 // #define SAVVYCAN_MODE
 
 #ifdef DEBUG_MODE
