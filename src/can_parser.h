@@ -1,6 +1,11 @@
 #ifndef CAN_PARSER_H
 #define CAN_PARSER_H
 
+// SavvyCAN live streaming mode - speaks GVRET binary protocol over Serial at 1 Mbps.
+// Uncomment the line below to enable. When active, the display is disabled to free
+// resources for serial throughput.
+// #define SAVVYCAN_MODE
+
 #include <Arduino.h>
 #include "driver/twai.h"
 

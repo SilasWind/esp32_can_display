@@ -10,11 +10,9 @@ When `SAVVYCAN_MODE` is enabled, the ESP32 acts as a transparent CAN ↔ GVRET b
 
 ## Enabling SAVVYCAN_MODE
 
-Open `src/main.cpp` and uncomment the `#define SAVVYCAN_MODE` line near the top of the file:
+Open `src/can_parser.h` and uncomment the `#define SAVVYCAN_MODE` line near the top of the file:
 
 ```cpp
-// #define DEBUG_MODE
-
 // Uncomment the line below to enable SavvyCAN live streaming mode:
 #define SAVVYCAN_MODE   // ← remove the leading // to enable
 ```
