@@ -42,6 +42,35 @@ SavvyCAN will send the `0xE7` handshake byte automatically. The ESP32 responds w
 
 ## Troubleshooting
 
+### "Permission error on serial port" in SavvyCAN (Windows)
+
+On Windows, this error almost always means either the USB-to-serial driver is missing or another application already has the port open.
+
+**1. Install the correct driver**
+
+Most ESP32 dev boards use one of these USB-to-serial chips:
+
+| Chip | Common boards | Driver |
+|------|---------------|--------|
+| CP210x | ESP32 DevKitC, many others | [Silicon Labs CP210x](https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers) |
+| CH340/CH341 | Some cheap clones | [WCH CH340](https://www.wch-ic.com/search?q=CH340&t=downloads) |
+
+After installing the driver, unplug and replug the ESP32. The device should appear as a **COM** port in Device Manager (`devmgmt.msc`) under **Ports (COM & LPT)**.
+
+**2. Close any other application using the port**
+
+Only one application can hold a serial port open at a time. Before clicking Connect in SavvyCAN, make sure nothing else has the port open:
+
+- Close the **PlatformIO serial monitor** (or any `pio device monitor` terminal).
+- Close the **Arduino IDE serial monitor**.
+- Close any other terminal or serial tool (PuTTY, Tera Term, etc.).
+
+**3. Verify the correct COM port**
+
+Open Device Manager (`Win + X → Device Manager → Ports (COM & LPT)`) and note the COM number (e.g. `COM5`). Use that exact port number in SavvyCAN's connection dialog.
+
+---
+
 ### "Permission error on serial port" in SavvyCAN (Linux)
 
 SavvyCAN cannot open the serial port because your user account lacks permission to access it. Add your user to the `dialout` group:
