@@ -114,6 +114,12 @@ void loop()
     // SavvyCAN marks the connection CONNECTED after receiving a valid GET_CANBUS_PARAMS
     // response (0xF1 0x06), and keeps it alive by sending GET_NUM_BUSES (0xF1 0x09)
     // every 250 ms as a comm-validation heartbeat.
+
+    // Maximum wait for the second byte of a two-byte command.
+    // SavvyCAN sends the entire probe burst atomically, so the byte is always
+    // already in the hardware FIFO; 5 ms is enough to cover any UART latency.
+    static const unsigned long GVRET_CMD_TIMEOUT_MS = 5;
+
     while (Serial.available() > 0)
     {
         uint8_t b = (uint8_t)Serial.read();
@@ -126,7 +132,7 @@ void loop()
             // Two-byte command: the second byte is always already buffered
             // (SavvyCAN sends the whole probe burst at once).
             unsigned long t0 = millis();
-            while (!Serial.available() && (millis() - t0) < 5) {}
+            while (!Serial.available() && (millis() - t0) < GVRET_CMD_TIMEOUT_MS) {}
             if (!Serial.available()) break;
             uint8_t cmd = (uint8_t)Serial.read();
             switch (cmd)
@@ -143,9 +149,11 @@ void loop()
             case 0x06: // GET_CANBUS_PARAMS – SavvyCAN transitions to CONNECTED on receipt
             {
                 const uint32_t baud = 500000;
+                // Byte layout per GVRET spec: bits[3:0]=enabled, bits[7:4]=listenOnly
+                // 0x11 = enabled=1 (bit 0) | listenOnly=1 (bit 4)
                 uint8_t r[12] = {
                     0xF1, 0x06,
-                    0x11,                          // bus0: enabled=1, listenOnly=1
+                    0x11,                          // bus0: bits[3:0]=enabled, bits[7:4]=listenOnly
                     (uint8_t)(baud),       (uint8_t)(baud >> 8),
                     (uint8_t)(baud >> 16), (uint8_t)(baud >> 24),
                     0x00,                          // bus1: disabled
