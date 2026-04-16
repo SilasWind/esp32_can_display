@@ -636,6 +636,13 @@ void DisplayManager::drawCenterData(VehicleData &data)
     {
     case CenterPage::Speed:
         value = data.displayed_speed;
+        // Hysteresis: hold the currently shown integer unless new speed moves >=1 km/h away
+        if (last_center_mode == (int)CenterPage::Speed && last_center_value >= 0)
+        {
+            float shown = roundf(last_center_value);
+            if (fabsf(value - shown) < 1.0f)
+                value = shown;
+        }
         label = "Geschwindigkeit";
         unit = "km/h";
         break;
