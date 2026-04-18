@@ -1,5 +1,4 @@
 #include "display_manager.h"
-#include "fonts/Icons64.h"
 #include "fonts/Icons24.h"
 #include "fonts/Icons18.h"
 #include "fonts/Roboto14.h"
@@ -23,7 +22,6 @@ PNG png;                     // PNG decoder instance
 int16_t png_xpos = 0;
 int16_t png_ypos = 0;
 
-#define ICONS64FONT &Icons64pt7b
 #define ICONS24FONT &Icons24pt7b
 #define ICONS18FONT &Icons18pt7b
 #define ROBOTO14FONT &__Roboto_Regular14pt8b
@@ -168,13 +166,6 @@ void DisplayManager::begin()
     tft.init();
     tft.setRotation(0); // Portrait mode
     tft.fillScreen(COLOR_BG);
-
-    tft.setFreeFont(ICONS64FONT);
-    tft.setCursor(100, 290);
-    tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-    tft.printf("\u0023"); // VW logo
-
-    delay(1000); // Show logo for 1 second
 
     drawStaticElements();
 
@@ -462,12 +453,12 @@ void DisplayManager::update(VehicleData &data)
                                    data.door_rear_right || data.door_hood || data.door_trunk;
 
                 // Build current doors bitmask and clear dismiss if a new door has opened
-                uint8_t currentDoorsMask = (data.door_driver    ? 0x01 : 0) |
+                uint8_t currentDoorsMask = (data.door_driver ? 0x01 : 0) |
                                            (data.door_passenger ? 0x02 : 0) |
                                            (data.door_rear_left ? 0x04 : 0) |
-                                           (data.door_rear_right? 0x08 : 0) |
-                                           (data.door_hood      ? 0x10 : 0) |
-                                           (data.door_trunk     ? 0x20 : 0);
+                                           (data.door_rear_right ? 0x08 : 0) |
+                                           (data.door_hood ? 0x10 : 0) |
+                                           (data.door_trunk ? 0x20 : 0);
                 if (doorVisualizationDismissed && (currentDoorsMask & ~doorsOpenAtDismiss))
                 {
                     // A door that was closed at dismiss time has since opened
@@ -525,18 +516,18 @@ void DisplayManager::drawStaticElements()
 void DisplayManager::drawWarnings(VehicleData &data)
 {
     // Display warnings at the very top of the screen
-    int warningY = 17;
-    int warningX = 130;
-    int spacing = 40; // Space between 32x32 icons (32 + 8px gap)
+    int warningY = 25;
+    int warningX = 110;
+    int spacing = 50; // Space between 32x32 icons (32 + 8px gap)
 
     // Oil pressure warning (Dynamische_Oeldruckwarnung)
     if (data.warning_oil_pressure != last_warning_oil_pressure)
     {
-        tft.fillRect(warningX, warningY, 34, 40, COLOR_BG);
+        tft.fillRect(warningX, warningY, 45, 40, COLOR_BG);
         if (data.warning_oil_pressure)
         {
             tft.setTextColor(COLOR_WARNING, COLOR_BG);
-            tft.setFreeFont(ICONS18FONT);
+            tft.setFreeFont(ICONS24FONT);
             tft.setCursor(warningX, warningY + 30); // Adjust Y for baseline
             tft.printf("\u0026");                   // Oil pressure icon
         }
@@ -546,11 +537,11 @@ void DisplayManager::drawWarnings(VehicleData &data)
     // Coolant warning (Kuehlmittelmangel)
     if (data.warning_coolant != last_warning_coolant)
     {
-        tft.fillRect(warningX + spacing, warningY - 5, 36, 42, COLOR_BG);
+        tft.fillRect(warningX + spacing, warningY - 20, 50, 50, COLOR_BG);
         if (data.warning_coolant)
         {
             tft.setTextColor(COLOR_WARNING, COLOR_BG);
-            tft.setFreeFont(ICONS18FONT);
+            tft.setFreeFont(ICONS24FONT);
             tft.setCursor(warningX + spacing, warningY + 30); // Adjust Y for baseline
             tft.printf("\u0022");                             // Coolant icon
         }
@@ -560,11 +551,11 @@ void DisplayManager::drawWarnings(VehicleData &data)
     // Low washer fluid warning (WaschWasser)
     if (data.warning_washer_fluid != last_warning_washer_fluid)
     {
-        tft.fillRect(warningX + spacing * 2, warningY, 38, 45, COLOR_BG);
+        tft.fillRect(warningX + spacing * 2, warningY - 10, 50, 40, COLOR_BG);
         if (data.warning_washer_fluid)
         {
             tft.setTextColor(COLOR_CAUTION, COLOR_BG);
-            tft.setFreeFont(ICONS18FONT);
+            tft.setFreeFont(ICONS24FONT);
             tft.setCursor(warningX + spacing * 2, warningY + 30); // Adjust Y for baseline
             tft.printf("\u002E");                                 // Washer fluid warning
         }
@@ -574,11 +565,11 @@ void DisplayManager::drawWarnings(VehicleData &data)
     // Low fuel warning (Tankwarnung)
     if (data.warning_low_fuel != last_warning_low_fuel)
     {
-        tft.fillRect(warningX + spacing * 3, warningY - 10, 36, 40, COLOR_BG);
+        tft.fillRect(warningX + spacing * 3, warningY - 20, 50, 50, COLOR_BG);
         if (data.warning_low_fuel)
         {
             tft.setTextColor(COLOR_CAUTION, COLOR_BG);
-            tft.setFreeFont(ICONS18FONT);
+            tft.setFreeFont(ICONS24FONT);
             tft.setCursor(warningX + spacing * 3, warningY + 26); // Adjust Y for baseline
             tft.printf("\u0021");                                 // Gas pump icon
         }
@@ -1229,12 +1220,12 @@ void DisplayManager::dismissDoorVisualization()
     if (last_car_visualization_shown)
     {
         // Record which doors are open right now so we can detect NEW door opens later
-        doorsOpenAtDismiss = (last_door_driver     ? 0x01 : 0) |
-                             (last_door_passenger  ? 0x02 : 0) |
-                             (last_door_rear_left  ? 0x04 : 0) |
+        doorsOpenAtDismiss = (last_door_driver ? 0x01 : 0) |
+                             (last_door_passenger ? 0x02 : 0) |
+                             (last_door_rear_left ? 0x04 : 0) |
                              (last_door_rear_right ? 0x08 : 0) |
-                             (last_door_hood       ? 0x10 : 0) |
-                             (last_door_trunk      ? 0x20 : 0);
+                             (last_door_hood ? 0x10 : 0) |
+                             (last_door_trunk ? 0x20 : 0);
         doorVisualizationDismissed = true;
 
         // Clear the center area and force normal center data to redraw
