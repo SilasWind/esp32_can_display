@@ -95,10 +95,8 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
     last_average_consumption = -999;
 
     // Warning state tracking
-    last_warning_low_fuel = false;
-    last_warning_oil_pressure = false;
-    last_warning_coolant = false;
-    last_warning_washer_fluid = false;
+    lastWarningMask = 0xFF; // Force initial draw on first update
+    warningsHideClock = false;
     last_low_beam_on = false;
     last_warning_brake = 0;
 
@@ -244,11 +242,28 @@ void DisplayManager::fillDemoData(VehicleData &data)
     data.cruise_set_speed = cruiseActive ? 110.0f : 0.0f;
     data.cruise_control_status = cruiseActive ? 1 : 0;
 
-    // Warnings: each on for 3 s out of every 10 s, staggered
-    data.warning_oil_pressure = (fmodf(t, 10.0f) < 3.0f);
-    data.warning_coolant = (fmodf(t + 2.5f, 10.0f) < 3.0f);
-    data.warning_washer_fluid = (fmodf(t + 5.0f, 10.0f) < 3.0f);
-    data.warning_low_fuel = (fmodf(t + 7.5f, 10.0f) < 3.0f);
+    // Warnings: a random combination of active warnings is chosen every 4 seconds.
+    // Each icon warning has a 50% chance of being active in a given slot, so anywhere
+    // from 0 to 5 warnings can be active simultaneously.
+    static uint8_t demoWarningMask = 0;
+    static unsigned long nextWarningChange = 0;
+    unsigned long nowMs = millis();
+    if (nowMs >= nextWarningChange)
+    {
+        // Pick a new random bitmask; retry until it differs from the current one
+        // to guarantee a visible change every cycle.
+        uint8_t newMask;
+        do {
+            newMask = (uint8_t)(rand() & 0x1F); // 5 bits, one per warning
+        } while (newMask == demoWarningMask);
+        demoWarningMask = newMask;
+        nextWarningChange = nowMs + 4000;
+    }
+    data.warning_oil_pressure = (demoWarningMask >> 0) & 1;
+    data.warning_coolant      = (demoWarningMask >> 1) & 1;
+    data.warning_washer_fluid = (demoWarningMask >> 2) & 1;
+    data.warning_low_fuel     = (demoWarningMask >> 3) & 1;
+    data.trailer_detected     = (demoWarningMask >> 4) & 1;
     data.warning_brake = 0;
     data.rpm = 800.0f + 5200.0f * (0.5f + 0.5f * sinf(t * (2.0f * (float)M_PI / 12.0f)));
 
@@ -414,8 +429,8 @@ void DisplayManager::update(VehicleData &data)
             {
                 backlightOn();
             }
-            drawTime();
             drawWarnings(data);
+            drawTime();
 
             // Check for text warning overlay (highest priority in center area)
             checkTextWarnings(data);
@@ -515,71 +530,90 @@ void DisplayManager::drawStaticElements()
 
 void DisplayManager::drawWarnings(VehicleData &data)
 {
-    // Display warnings at the very top of the screen
-    int warningY = 25;
-    int warningX = 110;
-    int spacing = 50; // Space between 32x32 icons (32 + 8px gap)
-
-    // Oil pressure warning (Dynamische_Oeldruckwarnung)
-    if (data.warning_oil_pressure != last_warning_oil_pressure)
+    // Warning definitions ordered by priority: index 0 = lowest (leftmost), index 4 = highest (rightmost)
+    struct WarningDef
     {
-        tft.fillRect(warningX, warningY, 45, 40, COLOR_BG);
-        if (data.warning_oil_pressure)
+        bool active;
+        uint8_t icon;    // Character code for the Icons24 font
+        uint16_t color;
+    };
+    WarningDef warnings[] = {
+        {data.trailer_detected,     0x25, COLOR_INFO},    // Tow hitch (trailer detected) – info
+        {data.warning_washer_fluid, 0x2E, COLOR_CAUTION}, // Washer fluid
+        {data.warning_low_fuel,     0x21, COLOR_CAUTION}, // Low fuel
+        {data.warning_coolant,      0x22, COLOR_WARNING}, // Coolant
+        {data.warning_oil_pressure, 0x26, COLOR_WARNING}, // Oil pressure (most critical)
+    };
+    const int NUM_WARNINGS = 5;
+
+    // Build bitmask and count active warnings
+    uint8_t newMask = 0;
+    int activeCount = 0;
+    for (int i = 0; i < NUM_WARNINGS; i++)
+    {
+        if (warnings[i].active)
         {
-            tft.setTextColor(COLOR_WARNING, COLOR_BG);
-            tft.setFreeFont(ICONS24FONT);
-            tft.setCursor(warningX, warningY + 30); // Adjust Y for baseline
-            tft.printf("\u0026");                   // Oil pressure icon
+            newMask |= (1 << i);
+            activeCount++;
         }
-        last_warning_oil_pressure = data.warning_oil_pressure;
     }
 
-    // Coolant warning (Kuehlmittelmangel)
-    if (data.warning_coolant != last_warning_coolant)
+    if (newMask == lastWarningMask)
+        return; // Nothing changed
+
+    // Layout constants (icons drawn cursor-left-to-right, rightmost = most critical)
+    const int WARN_Y = 25;
+    const int WARN_BASELINE = WARN_Y + 30;
+    const int ICON_SPACING = 50;
+    const int RIGHT_ANCHOR = 260;    // cursor x for the rightmost (most critical) icon
+    const int CLOCK_BOUNDARY = 110;  // icons left of this x require hiding the clock
+
+    // Determine if the clock must be hidden to make room
+    int leftmostX = (activeCount > 0) ? (RIGHT_ANCHOR - (activeCount - 1) * ICON_SPACING) : RIGHT_ANCHOR;
+    bool newHideClock = (activeCount > 0) && (leftmostX < CLOCK_BOUNDARY);
+    bool clockVisibilityChanged = (newHideClock != warningsHideClock);
+    warningsHideClock = newHideClock;
+    lastWarningMask = newMask;
+
+    // Clear the relevant portion of the top bar
+    if (warningsHideClock || (clockVisibilityChanged && !warningsHideClock))
     {
-        tft.fillRect(warningX + spacing, warningY - 20, 50, 50, COLOR_BG);
-        if (data.warning_coolant)
+        // Clock was or is becoming hidden: clear the entire top strip
+        tft.fillRect(0, 0, 320, 70, COLOR_BG);
+        if (!warningsHideClock)
         {
-            tft.setTextColor(COLOR_WARNING, COLOR_BG);
-            tft.setFreeFont(ICONS24FONT);
-            tft.setCursor(warningX + spacing, warningY + 30); // Adjust Y for baseline
-            tft.printf("\u0022");                             // Coolant icon
+            // Clock is becoming visible again – force a redraw next frame
+            last_hours = -1;
+            last_minutes = -1;
         }
-        last_warning_coolant = data.warning_coolant;
+    }
+    else
+    {
+        // Clock stays visible: clear only the icon zone to the right of it
+        tft.fillRect(CLOCK_BOUNDARY, 0, 320 - CLOCK_BOUNDARY, 70, COLOR_BG);
     }
 
-    // Low washer fluid warning (WaschWasser)
-    if (data.warning_washer_fluid != last_warning_washer_fluid)
+    // Draw active icons right-to-left (most critical icon placed at RIGHT_ANCHOR)
+    int x = RIGHT_ANCHOR;
+    for (int i = NUM_WARNINGS - 1; i >= 0; i--)
     {
-        tft.fillRect(warningX + spacing * 2, warningY - 10, 50, 40, COLOR_BG);
-        if (data.warning_washer_fluid)
-        {
-            tft.setTextColor(COLOR_CAUTION, COLOR_BG);
-            tft.setFreeFont(ICONS24FONT);
-            tft.setCursor(warningX + spacing * 2, warningY + 30); // Adjust Y for baseline
-            tft.printf("\u002E");                                 // Washer fluid warning
-        }
-        last_warning_washer_fluid = data.warning_washer_fluid;
+        if (!warnings[i].active)
+            continue;
+        tft.setTextColor(warnings[i].color, COLOR_BG);
+        tft.setFreeFont(ICONS24FONT);
+        tft.setCursor(x, WARN_BASELINE);
+        tft.print((char)warnings[i].icon);
+        x -= ICON_SPACING;
     }
 
-    // Low fuel warning (Tankwarnung)
-    if (data.warning_low_fuel != last_warning_low_fuel)
-    {
-        tft.fillRect(warningX + spacing * 3, warningY - 20, 50, 50, COLOR_BG);
-        if (data.warning_low_fuel)
-        {
-            tft.setTextColor(COLOR_CAUTION, COLOR_BG);
-            tft.setFreeFont(ICONS24FONT);
-            tft.setCursor(warningX + spacing * 3, warningY + 26); // Adjust Y for baseline
-            tft.printf("\u0021");                                 // Gas pump icon
-        }
-        last_warning_low_fuel = data.warning_low_fuel;
-    }
     tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
 }
 
 void DisplayManager::drawTime()
 {
+    if (warningsHideClock)
+        return; // Clock hidden to make room for overflow warnings
+
     // Top left: Current time (HH:MM)
     // Using millis() / 1000 for now - could get from CAN or RTC later
     unsigned long seconds = (millis() + timeSetMillis) / 1000;
@@ -1715,9 +1749,7 @@ void DisplayManager::toggleMenu()
         last_hours = -1;
         last_minutes = -1;
         last_door_open = false;
-        last_warning_low_fuel = !last_warning_low_fuel;
-        last_warning_oil_pressure = !last_warning_oil_pressure;
-        last_warning_coolant = !last_warning_coolant;
+        lastWarningMask = 0xFF; // Force warning icon redraw
         last_warning_brake = 255;
         last_coolant_temp = -999;
         last_oil_temp = -999;

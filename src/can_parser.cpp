@@ -22,7 +22,8 @@
 #define MZAS_STATUS_ID 0x2C3  // 707 decimal, mZAS_Status: Ignition state
 #define MOTOR_7_ID 0x555      // 1365 decimal, Motor_7: Oil temperature
 #define LICHT_1_ID 0x531      // 1329 decimal, Licht_1: Light status
-#define KOMBI_K1_ID 0x621     // 1569 decimal, Kombi_k1: Washer fluid warning
+#define KOMBI_K1_ID 0x621        // 1569 decimal, Kombi_k1: Washer fluid warning
+#define MANHAENGER_1_ID 0x595      // 1429 decimal, mAnhaenger_1: Trailer detection
 #define MDISPLAY_1_ID 0x62F   // 1583 decimal, mDisplay_1: Display and MFA reset signals
 
 CANParser::CANParser()
@@ -279,6 +280,9 @@ void CANParser::update()
             break;
         case KOMBI_K1_ID: // Kombi_k1 (0x621): Washer fluid warning
             parseWasherFluidMessage(message);
+            break;
+        case MANHAENGER_1_ID: // mAnhaenger_1 (0x595): Trailer detection
+            parseTrailerMessage(message);
             break;
         }
     }
@@ -693,6 +697,14 @@ void CANParser::parseWasherFluidMessage(twai_message_t &msg)
     // KO1_WaschWasser: 2|1@1+ (1,0) [0|1]
     // Bit 2 (byte 0, bit 2)
     data.warning_washer_fluid = (msg.data[0] >> 2) & 0x01;
+}
+
+void CANParser::parseTrailerMessage(twai_message_t &msg)
+{
+    // mAnhaenger_1 (0x595) signals from DBC:
+    // AG1_ANH_Erk : 7|1@1+ (1,0) [0|1]
+    // Bit 7 (byte 0, bit 7): trailer detected
+    data.trailer_detected = (msg.data[0] >> 7) & 0x01;
 }
 
 void CANParser::enableLogging()

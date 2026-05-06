@@ -71,6 +71,9 @@ struct VehicleData
     // Washer fluid warning from Kombi_k1 (0x621)
     bool warning_washer_fluid; // KO1_WaschWasser (washer fluid warning)
 
+    // Trailer detection from mAnhaenger_1 (0x595)
+    bool trailer_detected; // AG1_ANH_Erk (bit 7): trailer detected
+
     // Motor_5 (0x480) display-text warning flags
     bool warning_tde_text;   // MO5_TDE_Text (bit 45): "Tankdeckel prüfen."
     bool warning_motortext1; // MO5_Motortext1 (bit 52): combined with motortext2 → "Motorstörung."
@@ -136,6 +139,7 @@ private:
     void parseOilTempMessage(twai_message_t &msg);        // Motor_7 (0x555)
     void parseLowBeamMessage(twai_message_t &msg);        // Licht_1 (0x531)
     void parseWasherFluidMessage(twai_message_t &msg);    // Kombi_k1 (0x621)
+    void parseTrailerMessage(twai_message_t &msg);         // mAnhaenger_1 (0x595)
 
     void updateDistanceToEmpty(); // Calculate distance to empty
 

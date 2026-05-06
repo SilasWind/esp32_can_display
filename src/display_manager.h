@@ -125,10 +125,8 @@ private:
     uint8_t doorsOpenAtDismiss;      // bitmask of doors that were open when dismissed
 
     // Warning state tracking
-    bool last_warning_low_fuel;
-    bool last_warning_oil_pressure;
-    bool last_warning_coolant;
-    bool last_warning_washer_fluid;
+    uint8_t lastWarningMask; // Bitmask of last-drawn warning states (5 bits used)
+    bool warningsHideClock;  // True when active warnings overflow into the clock area
     bool last_low_beam_on;
     uint8_t last_warning_brake;
 
