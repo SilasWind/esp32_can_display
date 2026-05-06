@@ -253,17 +253,18 @@ void DisplayManager::fillDemoData(VehicleData &data)
         // Pick a new random bitmask; retry until it differs from the current one
         // to guarantee a visible change every cycle.
         uint8_t newMask;
-        do {
+        do
+        {
             newMask = (uint8_t)(rand() & 0x1F); // 5 bits, one per warning
         } while (newMask == demoWarningMask);
         demoWarningMask = newMask;
         nextWarningChange = nowMs + 4000;
     }
     data.warning_oil_pressure = (demoWarningMask >> 0) & 1;
-    data.warning_coolant      = (demoWarningMask >> 1) & 1;
+    data.warning_coolant = (demoWarningMask >> 1) & 1;
     data.warning_washer_fluid = (demoWarningMask >> 2) & 1;
-    data.warning_low_fuel     = (demoWarningMask >> 3) & 1;
-    data.trailer_detected     = (demoWarningMask >> 4) & 1;
+    data.warning_low_fuel = (demoWarningMask >> 3) & 1;
+    data.trailer_detected = (demoWarningMask >> 4) & 1;
     data.warning_brake = 0;
     data.rpm = 800.0f + 5200.0f * (0.5f + 0.5f * sinf(t * (2.0f * (float)M_PI / 12.0f)));
 
@@ -534,14 +535,14 @@ void DisplayManager::drawWarnings(VehicleData &data)
     struct WarningDef
     {
         bool active;
-        uint8_t icon;    // Character code for the Icons24 font
+        uint8_t icon; // Character code for the Icons24 font
         uint16_t color;
     };
     WarningDef warnings[] = {
-        {data.trailer_detected,     0x25, COLOR_INFO},    // Tow hitch (trailer detected) – info
+        {data.trailer_detected, 0x25, COLOR_INFO},        // Tow hitch (trailer detected) – info
         {data.warning_washer_fluid, 0x2E, COLOR_CAUTION}, // Washer fluid
-        {data.warning_low_fuel,     0x21, COLOR_CAUTION}, // Low fuel
-        {data.warning_coolant,      0x22, COLOR_WARNING}, // Coolant
+        {data.warning_low_fuel, 0x21, COLOR_CAUTION},     // Low fuel
+        {data.warning_coolant, 0x22, COLOR_WARNING},      // Coolant
         {data.warning_oil_pressure, 0x26, COLOR_WARNING}, // Oil pressure (most critical)
     };
     const int NUM_WARNINGS = 5;
@@ -565,8 +566,8 @@ void DisplayManager::drawWarnings(VehicleData &data)
     const int WARN_Y = 25;
     const int WARN_BASELINE = WARN_Y + 30;
     const int ICON_SPACING = 50;
-    const int RIGHT_ANCHOR = 260;    // cursor x for the rightmost (most critical) icon
-    const int CLOCK_BOUNDARY = 110;  // icons left of this x require hiding the clock
+    const int RIGHT_ANCHOR = 260;   // cursor x for the rightmost (most critical) icon
+    const int CLOCK_BOUNDARY = 110; // icons left of this x require hiding the clock
 
     // Determine if the clock must be hidden to make room
     int leftmostX = (activeCount > 0) ? (RIGHT_ANCHOR - (activeCount - 1) * ICON_SPACING) : RIGHT_ANCHOR;

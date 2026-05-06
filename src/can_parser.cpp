@@ -22,8 +22,8 @@
 #define MZAS_STATUS_ID 0x2C3  // 707 decimal, mZAS_Status: Ignition state
 #define MOTOR_7_ID 0x555      // 1365 decimal, Motor_7: Oil temperature
 #define LICHT_1_ID 0x531      // 1329 decimal, Licht_1: Light status
-#define KOMBI_K1_ID 0x621        // 1569 decimal, Kombi_k1: Washer fluid warning
-#define MANHAENGER_1_ID 0x595      // 1429 decimal, mAnhaenger_1: Trailer detection
+#define KOMBI_K1_ID 0x621     // 1569 decimal, Kombi_k1: Washer fluid warning
+#define MANHAENGER_1_ID 0x595 // 1429 decimal, mAnhaenger_1: Trailer detection
 #define MDISPLAY_1_ID 0x62F   // 1583 decimal, mDisplay_1: Display and MFA reset signals
 
 CANParser::CANParser()

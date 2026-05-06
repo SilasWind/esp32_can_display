@@ -139,7 +139,7 @@ private:
     void parseOilTempMessage(twai_message_t &msg);        // Motor_7 (0x555)
     void parseLowBeamMessage(twai_message_t &msg);        // Licht_1 (0x531)
     void parseWasherFluidMessage(twai_message_t &msg);    // Kombi_k1 (0x621)
-    void parseTrailerMessage(twai_message_t &msg);         // mAnhaenger_1 (0x595)
+    void parseTrailerMessage(twai_message_t &msg);        // mAnhaenger_1 (0x595)
 
     void updateDistanceToEmpty(); // Calculate distance to empty
 
