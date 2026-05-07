@@ -37,6 +37,7 @@ CANParser::CANParser()
     data.door_rear_right = false;
     data.door_hood = false;
     data.door_trunk = false;
+    data.bsk_anhaenger = false;
     data.dimming_level = 100;
     data.raw_dimming_level = 0;
     data.cruise_set_speed = 0;
@@ -583,6 +584,7 @@ void CANParser::parseDoorStatusMessage(twai_message_t &msg)
     data.door_rear_right = (msg.data[1] >> 3) & 0x01; // bit 11: Tuer_hinten_rechts_geoeffnet
     data.door_hood = (msg.data[1] >> 4) & 0x01;       // bit 12: Motorhaube_geoeffnet
     data.door_trunk = (msg.data[1] >> 5) & 0x01;      // bit 13: Heckdeckel_geoeffnet
+    data.bsk_anhaenger = (msg.data[0] >> 2) & 0x01;   // bit 2: BSK_Anhaenger (trailer connected)
 
     // Klemme_58d__BSG_Kombi_: Instrument cluster dimming, bits 16-22 (7 bits in byte 2)
     uint8_t raw_dimming = msg.data[2] & 0x7F; // Lower 7 bits
@@ -743,23 +745,23 @@ void CANParser::parseLichtFehlerMessage(twai_message_t &msg)
     // Licht_Fehler (0x631): Vehicle light fault status
     // All bits: 1 = fault present, 0 = OK
     // Byte 0: Front Left Headlight
-    data.warning_light_fl_high_beam = (msg.data[0] >> 4) & 0x01; // Bit 4: High Beam
-    data.warning_light_fl_low_beam = (msg.data[0] >> 5) & 0x01;  // Bit 5: Low Beam
-    data.warning_light_fl_indicator = (msg.data[0] >> 7) & 0x01; // Bit 7: Indicator
+    data.warning_light_fl_high_beam = (msg.data[0] >> 3) & 0x01; // Bit 3: High Beam
+    data.warning_light_fl_low_beam = (msg.data[0] >> 2) & 0x01;  // Bit 2: Low Beam
+    data.warning_light_fl_indicator = (msg.data[0] >> 0) & 0x01; // Bit 0: Indicator
     // Byte 1: Front Right Headlight
-    data.warning_light_fr_high_beam = (msg.data[1] >> 4) & 0x01; // Bit 4: High Beam
-    data.warning_light_fr_low_beam = (msg.data[1] >> 5) & 0x01;  // Bit 5: Low Beam
-    data.warning_light_fr_indicator = (msg.data[1] >> 7) & 0x01; // Bit 7: Indicator
+    data.warning_light_fr_high_beam = (msg.data[1] >> 3) & 0x01; // Bit 3: High Beam
+    data.warning_light_fr_low_beam = (msg.data[1] >> 2) & 0x01;  // Bit 2: Low Beam
+    data.warning_light_fr_indicator = (msg.data[1] >> 0) & 0x01; // Bit 0: Indicator
     // Byte 2: Rear Left Taillight
-    data.warning_light_rl_fog = (msg.data[2] >> 3) & 0x01;       // Bit 3: Rear Fog Light
-    data.warning_light_rl_brake = (msg.data[2] >> 5) & 0x01;     // Bit 5: Brake Light
-    data.warning_light_rl_tail = (msg.data[2] >> 6) & 0x01;      // Bit 6: Tail/Driving Light
-    data.warning_light_rl_indicator = (msg.data[2] >> 7) & 0x01; // Bit 7: Indicator
+    data.warning_light_rl_fog = (msg.data[2] >> 4) & 0x01;       // Bit 4: Rear Fog Light
+    data.warning_light_rl_brake = (msg.data[2] >> 2) & 0x01;     // Bit 2: Brake Light
+    data.warning_light_rl_tail = (msg.data[2] >> 1) & 0x01;      // Bit 1: Tail/Driving Light
+    data.warning_light_rl_indicator = (msg.data[2] >> 0) & 0x01; // Bit 0: Indicator
     // Byte 3: Rear Right Taillight
-    data.warning_light_rr_reverse = (msg.data[3] >> 3) & 0x01;   // Bit 3: Reverse Light
-    data.warning_light_rr_brake = (msg.data[3] >> 5) & 0x01;     // Bit 5: Brake Light
-    data.warning_light_rr_tail = (msg.data[3] >> 6) & 0x01;      // Bit 6: Tail/Driving Light
-    data.warning_light_rr_indicator = (msg.data[3] >> 7) & 0x01; // Bit 7: Indicator
+    data.warning_light_rr_reverse = (msg.data[3] >> 4) & 0x01;   // Bit 4: Reverse Light
+    data.warning_light_rr_brake = (msg.data[3] >> 2) & 0x01;     // Bit 2: Brake Light
+    data.warning_light_rr_tail = (msg.data[3] >> 1) & 0x01;      // Bit 1: Tail/Driving Light
+    data.warning_light_rr_indicator = (msg.data[3] >> 0) & 0x01; // Bit 0: Indicator
 }
 
 void CANParser::enableLogging()

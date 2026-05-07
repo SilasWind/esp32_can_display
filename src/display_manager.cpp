@@ -588,11 +588,11 @@ void DisplayManager::drawWarnings(VehicleData &data)
         uint16_t color;
     };
     WarningDef warnings[] = {
-        {data.trailer_detected, 0x25, COLOR_INFO},        // Tow hitch (trailer detected) – info
-        {data.warning_washer_fluid, 0x2E, COLOR_CAUTION}, // Washer fluid
-        {data.warning_low_fuel, 0x21, COLOR_CAUTION},     // Low fuel
-        {data.warning_coolant, 0x22, COLOR_WARNING},      // Coolant
-        {data.warning_oil_pressure, 0x26, COLOR_WARNING}, // Oil pressure (most critical)
+        {data.trailer_detected || data.bsk_anhaenger, 0x25, COLOR_INFO}, // Tow hitch (trailer detected) – info
+        {data.warning_washer_fluid, 0x2E, COLOR_CAUTION},                // Washer fluid
+        {data.warning_low_fuel, 0x21, COLOR_CAUTION},                    // Low fuel
+        {data.warning_coolant, 0x22, COLOR_WARNING},                     // Coolant
+        {data.warning_oil_pressure, 0x26, COLOR_WARNING},                // Oil pressure (most critical)
     };
     const int NUM_WARNINGS = 5;
 
