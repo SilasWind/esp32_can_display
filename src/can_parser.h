@@ -81,6 +81,22 @@ struct VehicleData
     bool warning_trailer_blinker_l; // AG1_Blinker_l_def (bit 14): left turn signal defective
     bool warning_trailer_licht_l;   // AG1_Licht_l_def (bit 15): left tail light defective
 
+    // Light fault signals from 0x631 (Licht_Fehler)
+    bool warning_light_fl_high_beam; // Byte 0, Bit 4: Front left high beam defective
+    bool warning_light_fl_low_beam;  // Byte 0, Bit 5: Front left low beam defective
+    bool warning_light_fl_indicator; // Byte 0, Bit 7: Front left indicator defective
+    bool warning_light_fr_high_beam; // Byte 1, Bit 4: Front right high beam defective
+    bool warning_light_fr_low_beam;  // Byte 1, Bit 5: Front right low beam defective
+    bool warning_light_fr_indicator; // Byte 1, Bit 7: Front right indicator defective
+    bool warning_light_rl_fog;       // Byte 2, Bit 3: Rear left fog light defective
+    bool warning_light_rl_brake;     // Byte 2, Bit 5: Rear left brake light defective
+    bool warning_light_rl_tail;      // Byte 2, Bit 6: Rear left tail/driving light defective
+    bool warning_light_rl_indicator; // Byte 2, Bit 7: Rear left indicator defective
+    bool warning_light_rr_reverse;   // Byte 3, Bit 3: Rear right reverse light defective
+    bool warning_light_rr_brake;     // Byte 3, Bit 5: Rear right brake light defective
+    bool warning_light_rr_tail;      // Byte 3, Bit 6: Rear right tail/driving light defective
+    bool warning_light_rr_indicator; // Byte 3, Bit 7: Rear right indicator defective
+
     // Motor_5 (0x480) display-text warning flags
     bool warning_tde_text;   // MO5_TDE_Text (bit 45): "Tankdeckel prüfen."
     bool warning_motortext1; // MO5_Motortext1 (bit 52): combined with motortext2 → "Motorstörung."
@@ -147,6 +163,7 @@ private:
     void parseLowBeamMessage(twai_message_t &msg);        // Licht_1 (0x531)
     void parseWasherFluidMessage(twai_message_t &msg);    // Kombi_k1 (0x621)
     void parseTrailerMessage(twai_message_t &msg);        // mAnhaenger_1 (0x595)
+    void parseLichtFehlerMessage(twai_message_t &msg);    // Licht_Fehler (0x631)
 
     void updateDistanceToEmpty(); // Calculate distance to empty
 

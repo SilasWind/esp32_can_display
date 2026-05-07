@@ -25,6 +25,7 @@
 #define KOMBI_K1_ID 0x621     // 1569 decimal, Kombi_k1: Washer fluid warning
 #define MANHAENGER_1_ID 0x595 // 1429 decimal, mAnhaenger_1: Trailer detection
 #define MDISPLAY_1_ID 0x62F   // 1583 decimal, mDisplay_1: Display and MFA reset signals
+#define LICHT_FEHLER_ID 0x631 // 1585 decimal, Licht_Fehler: Vehicle light fault status
 
 CANParser::CANParser()
 {
@@ -69,6 +70,20 @@ CANParser::CANParser()
     data.warning_motortext1 = false;
     data.warning_motortext2 = false;
     data.warning_motortext3 = false;
+    data.warning_light_fl_high_beam = false;
+    data.warning_light_fl_low_beam = false;
+    data.warning_light_fl_indicator = false;
+    data.warning_light_fr_high_beam = false;
+    data.warning_light_fr_low_beam = false;
+    data.warning_light_fr_indicator = false;
+    data.warning_light_rl_fog = false;
+    data.warning_light_rl_brake = false;
+    data.warning_light_rl_tail = false;
+    data.warning_light_rl_indicator = false;
+    data.warning_light_rr_reverse = false;
+    data.warning_light_rr_brake = false;
+    data.warning_light_rr_tail = false;
+    data.warning_light_rr_indicator = false;
     data.last_can_message_time = 0;
 
     // Odometer persistence
@@ -283,6 +298,9 @@ void CANParser::update()
             break;
         case MANHAENGER_1_ID: // mAnhaenger_1 (0x595): Trailer detection
             parseTrailerMessage(message);
+            break;
+        case LICHT_FEHLER_ID: // Licht_Fehler (0x631): Vehicle light fault status
+            parseLichtFehlerMessage(message);
             break;
         }
     }
@@ -718,6 +736,30 @@ void CANParser::parseTrailerMessage(twai_message_t &msg)
     data.warning_trailer_licht_r = (msg.data[1] >> 3) & 0x01;
     data.warning_trailer_blinker_l = (msg.data[1] >> 6) & 0x01;
     data.warning_trailer_licht_l = (msg.data[1] >> 7) & 0x01;
+}
+
+void CANParser::parseLichtFehlerMessage(twai_message_t &msg)
+{
+    // Licht_Fehler (0x631): Vehicle light fault status
+    // All bits: 1 = fault present, 0 = OK
+    // Byte 0: Front Left Headlight
+    data.warning_light_fl_high_beam = (msg.data[0] >> 4) & 0x01; // Bit 4: High Beam
+    data.warning_light_fl_low_beam = (msg.data[0] >> 5) & 0x01;  // Bit 5: Low Beam
+    data.warning_light_fl_indicator = (msg.data[0] >> 7) & 0x01; // Bit 7: Indicator
+    // Byte 1: Front Right Headlight
+    data.warning_light_fr_high_beam = (msg.data[1] >> 4) & 0x01; // Bit 4: High Beam
+    data.warning_light_fr_low_beam = (msg.data[1] >> 5) & 0x01;  // Bit 5: Low Beam
+    data.warning_light_fr_indicator = (msg.data[1] >> 7) & 0x01; // Bit 7: Indicator
+    // Byte 2: Rear Left Taillight
+    data.warning_light_rl_fog = (msg.data[2] >> 3) & 0x01;       // Bit 3: Rear Fog Light
+    data.warning_light_rl_brake = (msg.data[2] >> 5) & 0x01;     // Bit 5: Brake Light
+    data.warning_light_rl_tail = (msg.data[2] >> 6) & 0x01;      // Bit 6: Tail/Driving Light
+    data.warning_light_rl_indicator = (msg.data[2] >> 7) & 0x01; // Bit 7: Indicator
+    // Byte 3: Rear Right Taillight
+    data.warning_light_rr_reverse = (msg.data[3] >> 3) & 0x01;   // Bit 3: Reverse Light
+    data.warning_light_rr_brake = (msg.data[3] >> 5) & 0x01;     // Bit 5: Brake Light
+    data.warning_light_rr_tail = (msg.data[3] >> 6) & 0x01;      // Bit 6: Tail/Driving Light
+    data.warning_light_rr_indicator = (msg.data[3] >> 7) & 0x01; // Bit 7: Indicator
 }
 
 void CANParser::enableLogging()

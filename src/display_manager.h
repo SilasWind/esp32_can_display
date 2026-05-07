@@ -153,6 +153,21 @@ private:
     bool prev_trailer_licht_r;
     bool prev_trailer_blinker_l;
     bool prev_trailer_licht_l;
+    // Vehicle light fault edge-detection (0x631)
+    bool prev_light_fl_high_beam;
+    bool prev_light_fl_low_beam;
+    bool prev_light_fl_indicator;
+    bool prev_light_fr_high_beam;
+    bool prev_light_fr_low_beam;
+    bool prev_light_fr_indicator;
+    bool prev_light_rl_fog;
+    bool prev_light_rl_brake;
+    bool prev_light_rl_tail;
+    bool prev_light_rl_indicator;
+    bool prev_light_rr_reverse;
+    bool prev_light_rr_brake;
+    bool prev_light_rr_tail;
+    bool prev_light_rr_indicator;
 
     void checkTextWarnings(VehicleData &data);
     void drawTextWarningOverlay(const char *message);

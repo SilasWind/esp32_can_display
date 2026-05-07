@@ -117,6 +117,20 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
     prev_trailer_licht_r = false;
     prev_trailer_blinker_l = false;
     prev_trailer_licht_l = false;
+    prev_light_fl_high_beam = false;
+    prev_light_fl_low_beam = false;
+    prev_light_fl_indicator = false;
+    prev_light_fr_high_beam = false;
+    prev_light_fr_low_beam = false;
+    prev_light_fr_indicator = false;
+    prev_light_rl_fog = false;
+    prev_light_rl_brake = false;
+    prev_light_rl_tail = false;
+    prev_light_rl_indicator = false;
+    prev_light_rr_reverse = false;
+    prev_light_rr_brake = false;
+    prev_light_rr_tail = false;
+    prev_light_rr_indicator = false;
 
     // Door visualization state tracking
     last_door_driver = false;
@@ -1234,6 +1248,36 @@ void DisplayManager::checkTextWarnings(VehicleData &data)
     if (data.warning_trailer_licht_l && !prev_trailer_licht_l)
         enqueue("Anhänger: Licht\nlinks defekt.");
 
+    // Vehicle light fault warnings (Licht_Fehler, 0x631)
+    if (data.warning_light_fl_high_beam && !prev_light_fl_high_beam)
+        enqueue("Fernlicht links\ndefekt.");
+    if (data.warning_light_fl_low_beam && !prev_light_fl_low_beam)
+        enqueue("Abblendlicht\nlinks defekt.");
+    if (data.warning_light_fl_indicator && !prev_light_fl_indicator)
+        enqueue("Blinker vorne links\ndefekt.");
+    if (data.warning_light_fr_high_beam && !prev_light_fr_high_beam)
+        enqueue("Fernlicht rechts\ndefekt.");
+    if (data.warning_light_fr_low_beam && !prev_light_fr_low_beam)
+        enqueue("Abblendlicht \nrechts defekt.");
+    if (data.warning_light_fr_indicator && !prev_light_fr_indicator)
+        enqueue("Blinker vorne rechts\ndefekt.");
+    if (data.warning_light_rl_fog && !prev_light_rl_fog)
+        enqueue("Nebelschlusslicht\nlinks defekt.");
+    if (data.warning_light_rl_brake && !prev_light_rl_brake)
+        enqueue("Bremslicht\nlinks defekt.");
+    if (data.warning_light_rl_tail && !prev_light_rl_tail)
+        enqueue("Rücklicht\nlinks defekt.");
+    if (data.warning_light_rl_indicator && !prev_light_rl_indicator)
+        enqueue("Blinker hinten links\ndefekt.");
+    if (data.warning_light_rr_reverse && !prev_light_rr_reverse)
+        enqueue("Rückfahrlicht\nrechts defekt.");
+    if (data.warning_light_rr_brake && !prev_light_rr_brake)
+        enqueue("Bremslicht\nrechts defekt.");
+    if (data.warning_light_rr_tail && !prev_light_rr_tail)
+        enqueue("Rücklicht\nrechts defekt.");
+    if (data.warning_light_rr_indicator && !prev_light_rr_indicator)
+        enqueue("Blinker hinten rechts\ndefekt.");
+
     prev_tde_text = data.warning_tde_text;
     prev_motortext_combined = motortext_combined;
     prev_motortext3 = data.warning_motortext3;
@@ -1244,6 +1288,20 @@ void DisplayManager::checkTextWarnings(VehicleData &data)
     prev_trailer_licht_r = data.warning_trailer_licht_r;
     prev_trailer_blinker_l = data.warning_trailer_blinker_l;
     prev_trailer_licht_l = data.warning_trailer_licht_l;
+    prev_light_fl_high_beam = data.warning_light_fl_high_beam;
+    prev_light_fl_low_beam = data.warning_light_fl_low_beam;
+    prev_light_fl_indicator = data.warning_light_fl_indicator;
+    prev_light_fr_high_beam = data.warning_light_fr_high_beam;
+    prev_light_fr_low_beam = data.warning_light_fr_low_beam;
+    prev_light_fr_indicator = data.warning_light_fr_indicator;
+    prev_light_rl_fog = data.warning_light_rl_fog;
+    prev_light_rl_brake = data.warning_light_rl_brake;
+    prev_light_rl_tail = data.warning_light_rl_tail;
+    prev_light_rl_indicator = data.warning_light_rl_indicator;
+    prev_light_rr_reverse = data.warning_light_rr_reverse;
+    prev_light_rr_brake = data.warning_light_rr_brake;
+    prev_light_rr_tail = data.warning_light_rr_tail;
+    prev_light_rr_indicator = data.warning_light_rr_indicator;
 
     // Auto-advance after TEXT_WARNING_DISPLAY_MS
     if (twqCount > 0 && (millis() - twqShowTime) >= TEXT_WARNING_DISPLAY_MS)
