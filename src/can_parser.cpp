@@ -702,9 +702,22 @@ void CANParser::parseWasherFluidMessage(twai_message_t &msg)
 void CANParser::parseTrailerMessage(twai_message_t &msg)
 {
     // mAnhaenger_1 (0x595) signals from DBC:
-    // AG1_ANH_Erk : 7|1@1+ (1,0) [0|1]
-    // Bit 7 (byte 0, bit 7): trailer detected
+    // AG1_BL_def    : 0|1@1+ - brake light defective
+    // AG1_NSL_def   : 1|1@1+ - rear fog light defective
+    // AG1_RFL_def   : 2|1@1+ - reverse light defective
+    // AG1_Blinker_r_def : 10|1@1+ - right turn signal defective
+    // AG1_Licht_r_def   : 11|1@1+ - right tail light defective
+    // AG1_Blinker_l_def : 14|1@1+ - left turn signal defective
+    // AG1_Licht_l_def   : 15|1@1+ - left tail light defective
+    // AG1_ANH_Erk   : 7|1@1+ - trailer detected
     data.trailer_detected = (msg.data[0] >> 7) & 0x01;
+    data.warning_trailer_bl = (msg.data[0] >> 0) & 0x01;
+    data.warning_trailer_nsl = (msg.data[0] >> 1) & 0x01;
+    data.warning_trailer_rfl = (msg.data[0] >> 2) & 0x01;
+    data.warning_trailer_blinker_r = (msg.data[1] >> 2) & 0x01;
+    data.warning_trailer_licht_r = (msg.data[1] >> 3) & 0x01;
+    data.warning_trailer_blinker_l = (msg.data[1] >> 6) & 0x01;
+    data.warning_trailer_licht_l = (msg.data[1] >> 7) & 0x01;
 }
 
 void CANParser::enableLogging()

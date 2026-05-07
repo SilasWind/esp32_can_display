@@ -110,6 +110,13 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
     prev_tde_text = false;
     prev_motortext_combined = false;
     prev_motortext3 = false;
+    prev_trailer_bl = false;
+    prev_trailer_nsl = false;
+    prev_trailer_rfl = false;
+    prev_trailer_blinker_r = false;
+    prev_trailer_licht_r = false;
+    prev_trailer_blinker_l = false;
+    prev_trailer_licht_l = false;
 
     // Door visualization state tracking
     last_door_driver = false;
@@ -277,12 +284,19 @@ void DisplayManager::fillDemoData(VehicleData &data)
     data.warning_motortext1 = false;
     data.warning_motortext2 = false;
     data.warning_motortext3 = false;
+    data.warning_trailer_bl = false;
+    data.warning_trailer_nsl = false;
+    data.warning_trailer_rfl = false;
+    data.warning_trailer_blinker_r = false;
+    data.warning_trailer_licht_r = false;
+    data.warning_trailer_blinker_l = false;
+    data.warning_trailer_licht_l = false;
 
     unsigned long now = millis();
     if (now >= nextWarningTime && activeWarning == 0)
     {
-        activeWarning = (rand() % 4) + 1; // pick 1–4
-        warningEndTime = now + 500;       // hold flag true for 500 ms to guarantee rising edge
+        activeWarning = (rand() % 11) + 1; // pick 1–11
+        warningEndTime = now + 500;        // hold flag true for 500 ms to guarantee rising edge
         nextWarningTime = now + 30000;
     }
     if (activeWarning != 0 && now < warningEndTime)
@@ -300,6 +314,27 @@ void DisplayManager::fillDemoData(VehicleData &data)
             break;
         case 4:
             data.warning_motortext3 = true;
+            break;
+        case 5:
+            data.warning_trailer_bl = true;
+            break;
+        case 6:
+            data.warning_trailer_nsl = true;
+            break;
+        case 7:
+            data.warning_trailer_rfl = true;
+            break;
+        case 8:
+            data.warning_trailer_blinker_r = true;
+            break;
+        case 9:
+            data.warning_trailer_licht_r = true;
+            break;
+        case 10:
+            data.warning_trailer_blinker_l = true;
+            break;
+        case 11:
+            data.warning_trailer_licht_l = true;
             break;
         }
     }
@@ -1183,9 +1218,32 @@ void DisplayManager::checkTextWarnings(VehicleData &data)
     if (data.warning_motortext3 && !prev_motortext3)
         enqueue("Störung im\nKraftstoffsystem.");
 
+    // Trailer light fault warnings (mAnhaenger_1, 0x595)
+    if (data.warning_trailer_bl && !prev_trailer_bl)
+        enqueue("Anhänger: Bremslicht\ndefekt.");
+    if (data.warning_trailer_nsl && !prev_trailer_nsl)
+        enqueue("Anhänger: Nebelschluss-\nleuchte defekt.");
+    if (data.warning_trailer_rfl && !prev_trailer_rfl)
+        enqueue("Anhänger: Rückfahrlicht\ndefekt.");
+    if (data.warning_trailer_blinker_r && !prev_trailer_blinker_r)
+        enqueue("Anhänger: Blinker\nrechts defekt.");
+    if (data.warning_trailer_licht_r && !prev_trailer_licht_r)
+        enqueue("Anhänger: Licht\nrechts defekt.");
+    if (data.warning_trailer_blinker_l && !prev_trailer_blinker_l)
+        enqueue("Anhänger: Blinker\nlinks defekt.");
+    if (data.warning_trailer_licht_l && !prev_trailer_licht_l)
+        enqueue("Anhänger: Licht\nlinks defekt.");
+
     prev_tde_text = data.warning_tde_text;
     prev_motortext_combined = motortext_combined;
     prev_motortext3 = data.warning_motortext3;
+    prev_trailer_bl = data.warning_trailer_bl;
+    prev_trailer_nsl = data.warning_trailer_nsl;
+    prev_trailer_rfl = data.warning_trailer_rfl;
+    prev_trailer_blinker_r = data.warning_trailer_blinker_r;
+    prev_trailer_licht_r = data.warning_trailer_licht_r;
+    prev_trailer_blinker_l = data.warning_trailer_blinker_l;
+    prev_trailer_licht_l = data.warning_trailer_licht_l;
 
     // Auto-advance after TEXT_WARNING_DISPLAY_MS
     if (twqCount > 0 && (millis() - twqShowTime) >= TEXT_WARNING_DISPLAY_MS)

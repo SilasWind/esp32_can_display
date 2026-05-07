@@ -145,6 +145,14 @@ private:
     bool prev_tde_text;
     bool prev_motortext_combined; // warning_motortext1 || warning_motortext2
     bool prev_motortext3;
+    // Trailer light fault edge-detection
+    bool prev_trailer_bl;
+    bool prev_trailer_nsl;
+    bool prev_trailer_rfl;
+    bool prev_trailer_blinker_r;
+    bool prev_trailer_licht_r;
+    bool prev_trailer_blinker_l;
+    bool prev_trailer_licht_l;
 
     void checkTextWarnings(VehicleData &data);
     void drawTextWarningOverlay(const char *message);

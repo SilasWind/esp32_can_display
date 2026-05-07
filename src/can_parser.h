@@ -71,8 +71,15 @@ struct VehicleData
     // Washer fluid warning from Kombi_k1 (0x621)
     bool warning_washer_fluid; // KO1_WaschWasser (washer fluid warning)
 
-    // Trailer detection from mAnhaenger_1 (0x595)
-    bool trailer_detected; // AG1_ANH_Erk (bit 7): trailer detected
+    // Trailer detection and light fault signals from mAnhaenger_1 (0x595)
+    bool trailer_detected;          // AG1_ANH_Erk (bit 7): trailer detected
+    bool warning_trailer_bl;        // AG1_BL_def (bit 0): brake light defective
+    bool warning_trailer_nsl;       // AG1_NSL_def (bit 1): rear fog light defective
+    bool warning_trailer_rfl;       // AG1_RFL_def (bit 2): reverse light defective
+    bool warning_trailer_blinker_r; // AG1_Blinker_r_def (bit 10): right turn signal defective
+    bool warning_trailer_licht_r;   // AG1_Licht_r_def (bit 11): right tail light defective
+    bool warning_trailer_blinker_l; // AG1_Blinker_l_def (bit 14): left turn signal defective
+    bool warning_trailer_licht_l;   // AG1_Licht_l_def (bit 15): left tail light defective
 
     // Motor_5 (0x480) display-text warning flags
     bool warning_tde_text;   // MO5_TDE_Text (bit 45): "Tankdeckel prüfen."
