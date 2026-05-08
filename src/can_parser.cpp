@@ -758,7 +758,7 @@ void CANParser::parseLichtFehlerMessage(twai_message_t &msg)
     data.warning_light_rl_tail = (msg.data[2] >> 1) & 0x01;      // Bit 1: Tail/Driving Light
     data.warning_light_rl_indicator = (msg.data[2] >> 0) & 0x01; // Bit 0: Indicator
     // Byte 3: Rear Right Taillight
-    data.warning_light_rr_reverse = (msg.data[3] >> 4) & 0x01;   // Bit 4: Reverse Light
+    data.warning_light_rr_reverse = (msg.data[3] >> 3) & 0x01;   // Bit 3: Reverse Light
     data.warning_light_rr_brake = (msg.data[3] >> 2) & 0x01;     // Bit 2: Brake Light
     data.warning_light_rr_tail = (msg.data[3] >> 1) & 0x01;      // Bit 1: Tail/Driving Light
     data.warning_light_rr_indicator = (msg.data[3] >> 0) & 0x01; // Bit 0: Indicator
