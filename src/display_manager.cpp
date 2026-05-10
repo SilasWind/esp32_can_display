@@ -298,11 +298,11 @@ void DisplayManager::fillDemoData(VehicleData &data)
         demoWarningMask = newMask;
         nextWarningChange = nowMs + 4000;
     }
-    data.warning_oil_pressure = (demoWarningMask >> 0) & 1;
-    data.warning_coolant = (demoWarningMask >> 1) & 1;
-    data.warning_washer_fluid = (demoWarningMask >> 2) & 1;
-    data.warning_low_fuel = (demoWarningMask >> 3) & 1;
-    data.warning_brake = 0;
+    // data.warning_oil_pressure = (demoWarningMask >> 0) & 1;
+    // data.warning_coolant = (demoWarningMask >> 1) & 1;
+    // data.warning_washer_fluid = (demoWarningMask >> 2) & 1;
+    // data.warning_low_fuel = (demoWarningMask >> 3) & 1;
+    // data.warning_brake = 0;
     data.rpm = 800.0f + 5200.0f * (0.5f + 0.5f * sinf(t * (2.0f * (float)M_PI / 12.0f)));
 
     // Text warnings: fire one random warning every 30 seconds
@@ -325,8 +325,8 @@ void DisplayManager::fillDemoData(VehicleData &data)
     unsigned long now = millis();
     if (now >= nextWarningTime && activeWarning == 0)
     {
-        activeWarning = (rand() % 12) + 1; // pick 1–12
-        warningEndTime = now + 500;        // hold flag true for 500 ms to guarantee rising edge
+        // activeWarning = (rand() % 12) + 1; // pick 1–12
+        warningEndTime = now + 500; // hold flag true for 500 ms to guarantee rising edge
         nextWarningTime = now + 30000;
     }
     if (activeWarning != 0 && now < warningEndTime)
@@ -1685,7 +1685,7 @@ void DisplayManager::drawCruiseControl(VehicleData &data)
             // Draw cruise icon + set speed
             tft.setFreeFont(ICONS18FONT);
             tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-            tft.setCursor(iconX, iconY + 25); // Adjust Y for baseline
+            tft.setCursor(iconX, iconY + 23); // Adjust Y for baseline
             tft.printf("\u0020");             // Cruise control icon
 
             tft.setFreeFont(ROBOTO16FONT);
