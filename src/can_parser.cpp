@@ -237,15 +237,14 @@ void CANParser::update()
 
     // Detect TWAI bus-off immediately (caused by CAN bus transients during ignition cycling)
     // Bus-off means the hardware has given up transmitting — it won't recover on its own.
-    // Check this before the timeout check so recovery happens in milliseconds, not 7 seconds.
+    // Check this before the timeout check so recovery happens in milliseconds, not several seconds.
     twai_status_info_t twai_status;
     if (twai_get_status_info(&twai_status) == ESP_OK &&
         twai_status.state == TWAI_STATE_BUS_OFF)
     {
         Serial.println("⚠ TWAI bus-off detected - reinitializing immediately");
         network_synced = false;
-        data.data_valid = false;        // Show "waiting" state on display instead of stale values
-        data.last_can_message_time = 0; // Prevent stale timestamp from delaying rediscovery
+        data.data_valid = false; // Show "waiting" state on display instead of stale values
         reinitializeTWAI();
         last_sync_check_time = now;
         return;
@@ -256,8 +255,7 @@ void CANParser::update()
     {
         Serial.println("⚠ CAN network sync lost - reinitializing TWAI");
         network_synced = false;
-        data.data_valid = false;        // Show "waiting" state on display instead of stale values
-        data.last_can_message_time = 0; // Reset so the timeout cannot re-trigger before new messages arrive
+        data.data_valid = false; // Show "waiting" state on display instead of stale values
         reinitializeTWAI();
         last_sync_check_time = now;
         return; // Skip this update cycle to allow reinitialization
