@@ -1,6 +1,7 @@
 #include "display_manager.h"
 #include "fonts/Icons24.h"
 #include "fonts/Icons18.h"
+#include "fonts/Icons32.h"
 #include "fonts/Roboto14.h"
 #include "fonts/Roboto16.h"
 #include "fonts/FreeSans24.h"
@@ -22,8 +23,9 @@ PNG png;                     // PNG decoder instance
 int16_t png_xpos = 0;
 int16_t png_ypos = 0;
 
-#define ICONS24FONT &Icons24pt7b
 #define ICONS18FONT &Icons18pt7b
+#define ICONS24FONT &Icons24pt7b
+#define ICONS32FONT &Icons32pt7b
 #define ROBOTO14FONT &__Roboto_Regular14pt8b
 #define ROBOTO16FONT &Roboto_Regular16pt8b
 #define FREESANS24FONT &NewFreeSans24pt7b
@@ -124,6 +126,7 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
     prev_warning_coolant = false;
     prev_warning_low_fuel = false;
     prev_warning_washer_fluid = false;
+    prev_coolant_overheat = false;
     prev_trailer_bl = false;
     prev_trailer_nsl = false;
     prev_trailer_rfl = false;
@@ -322,7 +325,7 @@ void DisplayManager::fillDemoData(VehicleData &data)
     unsigned long now = millis();
     if (now >= nextWarningTime && activeWarning == 0)
     {
-        activeWarning = (rand() % 11) + 1; // pick 1–11
+        activeWarning = (rand() % 12) + 1; // pick 1–12
         warningEndTime = now + 500;        // hold flag true for 500 ms to guarantee rising edge
         nextWarningTime = now + 30000;
     }
@@ -362,6 +365,9 @@ void DisplayManager::fillDemoData(VehicleData &data)
             break;
         case 11:
             data.warning_trailer_licht_l = true;
+            break;
+        case 12:
+            data.coolant_temp = 120.0f;
             break;
         }
     }
@@ -643,10 +649,11 @@ void DisplayManager::drawWarnings(VehicleData &data)
         uint16_t color;
     };
     WarningDef warnings[] = {
-        {data.warning_washer_fluid, 0x2E, COLOR_CAUTION}, // Washer fluid
-        {data.warning_low_fuel, 0x21, COLOR_CAUTION},     // Low fuel
-        {data.warning_coolant, 0x22, COLOR_WARNING},      // Coolant
-        {data.warning_oil_pressure, 0x26, COLOR_WARNING}, // Oil pressure (most critical)
+        {data.warning_washer_fluid, 0x2E, COLOR_CAUTION},  // Washer fluid
+        {data.warning_low_fuel, 0x21, COLOR_CAUTION},      // Low fuel
+        {data.warning_coolant, 0x22, COLOR_WARNING},       // Coolant
+        {data.coolant_temp > 110.0f, 0x2B, COLOR_WARNING}, // Coolant overheat
+        {data.warning_oil_pressure, 0x26, COLOR_WARNING},  // Oil pressure (most critical)
     };
     const int NUM_WARNINGS = sizeof(warnings) / sizeof(warnings[0]);
 
@@ -1262,11 +1269,20 @@ void DisplayManager::checkTextWarnings(VehicleData &data)
 {
     // Enqueue a message: always add to persistent notification log, and add to the
     // auto-dismiss overlay queue if there is room.
-    auto enqueue = [&](const char *msg)
+    auto enqueue = [&](char icon, bool warnColor, const char *msg)
     {
+        // Build prefixed message: sentinel \x01 + icon_char + color_flag + text
+        // Use memcpy (not strncpy) because the color_flag byte may be '\x00' for
+        // non-critical messages, which would cause strncpy to stop early.
+        char buf[48];
+        buf[0] = '\x01';
+        buf[1] = icon;
+        buf[2] = warnColor ? '\x01' : '\x00';
+        strncpy(buf + 3, msg, 44);
+        buf[47] = '\0';
+
         // Persistent log (ring buffer, overwrites oldest when full)
-        strncpy(notifLog[notifLogHead], msg, 47);
-        notifLog[notifLogHead][47] = '\0';
+        memcpy(notifLog[notifLogHead], buf, 48);
         notifLogHead = (notifLogHead + 1) % NOTIF_LOG_SIZE;
         if (notifLogCount < NOTIF_LOG_SIZE)
             notifLogCount++;
@@ -1274,8 +1290,7 @@ void DisplayManager::checkTextWarnings(VehicleData &data)
         // Auto-dismiss overlay queue
         if (twqCount < TEXT_WARNING_QUEUE_SIZE)
         {
-            strncpy(textWarningQueue[twqTail], msg, 47);
-            textWarningQueue[twqTail][47] = '\0';
+            memcpy(textWarningQueue[twqTail], buf, 48);
             twqTail = (twqTail + 1) % TEXT_WARNING_QUEUE_SIZE;
             twqCount++;
             if (twqCount == 1)
@@ -1289,70 +1304,73 @@ void DisplayManager::checkTextWarnings(VehicleData &data)
     bool motortext_combined = data.warning_motortext1 || data.warning_motortext2;
 
     // Icon warnings (top bar)
+    bool coolant_overheat = (data.coolant_temp > 110.0f);
     if (data.warning_oil_pressure && !prev_warning_oil_pressure)
-        enqueue("Öldruck zu niedrig!\nMotor abstellen.");
+        enqueue(0x26, true, "STOP!\nÖldruck zu niedrig!");
     if (data.warning_coolant && !prev_warning_coolant)
-        enqueue("Kühlmittelstand\nprüfen.");
+        enqueue(0x22, true, "STOP!\nKühlmittelstand prüfen!");
+    if (coolant_overheat && !prev_coolant_overheat)
+        enqueue(0x2B, true, "STOP!\nMotor überhitzt!");
     if (data.warning_low_fuel && !prev_warning_low_fuel)
     {
         char fuelMsg[48];
         snprintf(fuelMsg, sizeof(fuelMsg), "Bitte tanken.\nReichweite: %.0f km.", data.distance_to_empty);
-        enqueue(fuelMsg);
+        enqueue(0x21, false, fuelMsg);
     }
     if (data.warning_washer_fluid && !prev_warning_washer_fluid)
-        enqueue("Waschwasser\nnachfüllen.");
+        enqueue(0x2E, false, "Waschwasser\nnachfüllen.");
     if (data.warning_tde_text && !prev_tde_text)
-        enqueue("Tankdeckel prüfen.");
+        enqueue(0x21, false, "Tankdeckel prüfen.");
     if (motortext_combined && !prev_motortext_combined)
-        enqueue("Motorstörung.");
+        enqueue(0x2C, false, "Motorstörung.");
     if (data.warning_motortext3 && !prev_motortext3)
-        enqueue("Störung im\nKraftstoffsystem.");
+        enqueue(0x2C, false, "Störung im\nKraftstoffsystem.");
 
     // Trailer light fault warnings (mAnhaenger_1, 0x595)
     if (data.warning_trailer_bl && !prev_trailer_bl)
-        enqueue("Anhänger: Bremslicht\ndefekt.");
+        enqueue(0x31, false, "Anhänger: Bremslicht\ndefekt.");
     if (data.warning_trailer_nsl && !prev_trailer_nsl)
-        enqueue("Anhänger: Nebelschluss-\nleuchte defekt.");
+        enqueue(0x31, false, "Anhänger: Nebelschluss-\nleuchte defekt.");
     if (data.warning_trailer_rfl && !prev_trailer_rfl)
-        enqueue("Anhänger: Rückfahrlicht\ndefekt.");
+        enqueue(0x31, false, "Anhänger: Rückfahrlicht\ndefekt.");
     if (data.warning_trailer_blinker_r && !prev_trailer_blinker_r)
-        enqueue("Anhänger: Blinker\nrechts defekt.");
+        enqueue(0x31, false, "Anhänger: Blinker\nrechts defekt.");
     if (data.warning_trailer_licht_r && !prev_trailer_licht_r)
-        enqueue("Anhänger: Licht\nrechts defekt.");
+        enqueue(0x31, false, "Anhänger: Licht\nrechts defekt.");
     if (data.warning_trailer_blinker_l && !prev_trailer_blinker_l)
-        enqueue("Anhänger: Blinker\nlinks defekt.");
+        enqueue(0x31, false, "Anhänger: Blinker\nlinks defekt.");
     if (data.warning_trailer_licht_l && !prev_trailer_licht_l)
-        enqueue("Anhänger: Licht\nlinks defekt.");
+        enqueue(0x31, false, "Anhänger: Licht\nlinks defekt.");
 
     // Vehicle light fault warnings (Licht_Fehler, 0x631)
     if (data.warning_light_fl_high_beam && !prev_light_fl_high_beam)
-        enqueue("Fernlicht links\ndefekt.");
+        enqueue(0x31, false, "Fernlicht links\ndefekt.");
     if (data.warning_light_fl_low_beam && !prev_light_fl_low_beam)
-        enqueue("Abblendlicht\nlinks defekt.");
+        enqueue(0x31, false, "Abblendlicht\nlinks defekt.");
     if (data.warning_light_fl_indicator && !prev_light_fl_indicator)
-        enqueue("Blinker vorne links\ndefekt.");
+        enqueue(0x31, false, "Blinker vorne links\ndefekt.");
     if (data.warning_light_fr_high_beam && !prev_light_fr_high_beam)
-        enqueue("Fernlicht rechts\ndefekt.");
+        enqueue(0x31, false, "Fernlicht rechts\ndefekt.");
     if (data.warning_light_fr_low_beam && !prev_light_fr_low_beam)
-        enqueue("Abblendlicht \nrechts defekt.");
+        enqueue(0x31, false, "Abblendlicht \nrechts defekt.");
     if (data.warning_light_fr_indicator && !prev_light_fr_indicator)
-        enqueue("Blinker vorne rechts\ndefekt.");
+        enqueue(0x31, false, "Blinker vorne rechts\ndefekt.");
     if (data.warning_light_rl_fog && !prev_light_rl_fog)
-        enqueue("Nebelschlusslicht\nlinks defekt.");
+        enqueue(0x31, false, "Nebelschlusslicht\nlinks defekt.");
     if (data.warning_light_rl_brake && !prev_light_rl_brake)
-        enqueue("Bremslicht\nlinks defekt.");
+        enqueue(0x31, false, "Bremslicht\nlinks defekt.");
     if (data.warning_light_rl_tail && !prev_light_rl_tail)
-        enqueue("Rücklicht\nlinks defekt.");
+        enqueue(0x31, false, "Rücklicht\nlinks defekt.");
     if (data.warning_light_rl_indicator && !prev_light_rl_indicator)
-        enqueue("Blinker hinten links\ndefekt.");
+        enqueue(0x31, false, "Blinker hinten links\ndefekt.");
     if (data.warning_light_rr_reverse && !prev_light_rr_reverse)
-        enqueue("Rückfahrlicht\nrechts defekt.");
+        enqueue(0x31, false, "Rückfahrlicht\nrechts defekt.");
     if (data.warning_light_rr_brake && !prev_light_rr_brake)
-        enqueue("Bremslicht\nrechts defekt.");
+        enqueue(0x31, false, "Bremslicht\nrechts defekt.");
     if (data.warning_light_rr_tail && !prev_light_rr_tail)
-        enqueue("Rücklicht\nrechts defekt.");
+        enqueue(0x31, false, "Rücklicht\nrechts defekt.");
     if (data.warning_light_rr_indicator && !prev_light_rr_indicator)
-        enqueue("Blinker hinten rechts\ndefekt.");
+        enqueue(0x31, false, "Blinker hinten rechts\ndefekt.");
 
     prev_tde_text = data.warning_tde_text;
     prev_motortext_combined = motortext_combined;
@@ -1361,6 +1379,7 @@ void DisplayManager::checkTextWarnings(VehicleData &data)
     prev_warning_coolant = data.warning_coolant;
     prev_warning_low_fuel = data.warning_low_fuel;
     prev_warning_washer_fluid = data.warning_washer_fluid;
+    prev_coolant_overheat = coolant_overheat;
     prev_trailer_bl = data.warning_trailer_bl;
     prev_trailer_nsl = data.warning_trailer_nsl;
     prev_trailer_rfl = data.warning_trailer_rfl;
@@ -1397,33 +1416,50 @@ void DisplayManager::checkTextWarnings(VehicleData &data)
 
 void DisplayManager::drawTextWarningOverlay(const char *message)
 {
-    // Header bar
-    tft.fillRect(0, 75, 320, 48, tft.color565(90, 10, 10));
-    tft.setFreeFont(ROBOTO14FONT);
-    tft.setTextColor(TFT_WHITE, tft.color565(90, 10, 10));
-    tft.setTextDatum(MC_DATUM);
-    tft.drawString("Fahrzeughinweis", 160, 99);
+
+    // Parse icon prefix: \x01 + icon_char + color_flag + text
+    char iconChar = 0;
+    bool warnColor = false;
+    const char *displayMsg = message;
+    if (message[0] == '\x01' && message[1] != '\0')
+    {
+        iconChar = message[1];
+        warnColor = (message[2] == '\x01');
+        displayMsg = message + 3;
+    }
+
+    const uint16_t msgColor = warnColor ? COLOR_WARNING : COLOR_TEXT_PRIMARY;
+
+    // Draw icon centered above message text
+    if (iconChar != 0)
+    {
+        tft.setFreeFont(ICONS32FONT);
+        tft.setTextColor(msgColor, COLOR_BG);
+        tft.setTextDatum(MC_DATUM);
+        char iconStr[2] = {iconChar, '\0'};
+        tft.drawString(iconStr, 160, 168);
+    }
 
     // Message text — split on '\n' if present
     tft.setFreeFont(&__Roboto_Regular14pt8b);
-    tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+    tft.setTextColor(msgColor, COLOR_BG);
     tft.setTextDatum(MC_DATUM);
 
-    const char *nlPos = strchr(message, '\n');
+    const char *nlPos = strchr(displayMsg, '\n');
     if (nlPos != nullptr)
     {
         char line1[48], line2[48];
-        size_t len1 = (size_t)(nlPos - message);
-        strncpy(line1, message, len1);
+        size_t len1 = (size_t)(nlPos - displayMsg);
+        strncpy(line1, displayMsg, len1);
         line1[len1] = '\0';
         strncpy(line2, nlPos + 1, 47);
         line2[47] = '\0';
-        tft.drawString(line1, 160, 210);
-        tft.drawString(line2, 160, 248);
+        tft.drawString(line1, 160, 232);
+        tft.drawString(line2, 160, 270);
     }
     else
     {
-        tft.drawString(message, 160, 230);
+        tft.drawString(displayMsg, 160, 251);
     }
 
     // Page counter when multiple messages are queued
@@ -1434,14 +1470,8 @@ void DisplayManager::drawTextWarningOverlay(const char *message)
         tft.setTextDatum(TC_DATUM);
         char counterStr[8];
         snprintf(counterStr, sizeof(counterStr), "1/%u", (unsigned)twqCount);
-        tft.drawString(counterStr, 160, 310);
+        tft.drawString(counterStr, 160, 322);
     }
-
-    // Dismiss hint
-    tft.setFreeFont(ROBOTO14FONT);
-    tft.setTextColor(COLOR_TEXT_MUTED, COLOR_BG);
-    tft.setTextDatum(BC_DATUM);
-    tft.drawString("OK zum Bestätigen", 160, 378);
 
     tft.setTextDatum(TL_DATUM); // reset datum
 }
@@ -1478,26 +1508,49 @@ void DisplayManager::drawNotificationsScreen()
     uint8_t physIndex = (uint8_t)((notifLogHead + NOTIF_LOG_SIZE - 1 - notifViewIndex) % NOTIF_LOG_SIZE);
     const char *message = notifLog[physIndex];
 
+    // Parse icon prefix: \x01 + icon_char + color_flag + text
+    char iconChar = 0;
+    bool warnColor = false;
+    const char *displayMsg = message;
+    if (message[0] == '\x01' && message[1] != '\0')
+    {
+        iconChar = message[1];
+        warnColor = (message[2] == '\x01');
+        displayMsg = message + 3;
+    }
+
+    const uint16_t msgColor = warnColor ? COLOR_WARNING : COLOR_TEXT_PRIMARY;
+
+    // Draw icon centered above message text
+    if (iconChar != 0)
+    {
+        tft.setFreeFont(ICONS32FONT);
+        tft.setTextColor(msgColor, COLOR_BG);
+        tft.setTextDatum(MC_DATUM);
+        char iconStr[2] = {iconChar, '\0'};
+        tft.drawString(iconStr, 160, 155);
+    }
+
     // Message text — honour embedded '\n' line break
     tft.setFreeFont(&__Roboto_Regular14pt8b);
-    tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+    tft.setTextColor(msgColor, COLOR_BG);
     tft.setTextDatum(MC_DATUM);
 
-    const char *nlPos = strchr(message, '\n');
+    const char *nlPos = strchr(displayMsg, '\n');
     if (nlPos != nullptr)
     {
         char line1[48], line2[48];
-        size_t len1 = (size_t)(nlPos - message);
-        strncpy(line1, message, len1);
+        size_t len1 = (size_t)(nlPos - displayMsg);
+        strncpy(line1, displayMsg, len1);
         line1[len1] = '\0';
         strncpy(line2, nlPos + 1, 47);
         line2[47] = '\0';
-        tft.drawString(line1, 160, 210);
-        tft.drawString(line2, 160, 250);
+        tft.drawString(line1, 160, 230);
+        tft.drawString(line2, 160, 268);
     }
     else
     {
-        tft.drawString(message, 160, 230);
+        tft.drawString(displayMsg, 160, 249);
     }
 
     // Page counter  e.g. "2 / 5"

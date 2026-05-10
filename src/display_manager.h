@@ -162,6 +162,7 @@ private:
     bool prev_warning_coolant;
     bool prev_warning_low_fuel;
     bool prev_warning_washer_fluid;
+    bool prev_coolant_overheat;
     // Trailer light fault edge-detection
     bool prev_trailer_bl;
     bool prev_trailer_nsl;
