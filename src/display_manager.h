@@ -129,6 +129,7 @@ private:
     bool warningsHideClock;  // True when active warnings overflow into the clock area
     bool last_low_beam_on;
     uint8_t last_warning_brake;
+    bool last_data_valid; // Track CAN data validity transitions for loading screen
 
     // Text warning overlay system (Motor_5 display-text messages)
     static constexpr uint8_t TEXT_WARNING_QUEUE_SIZE = 8;

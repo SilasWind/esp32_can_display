@@ -8,7 +8,7 @@
 
 // Network sync timeout (milliseconds)
 // If no CAN messages received for this duration, network is considered out of sync
-#define NETWORK_SYNC_TIMEOUT 7000
+#define NETWORK_SYNC_TIMEOUT 5000
 
 // Message IDs (hex)
 #define MOTOR_1_ID 0x280      // 640 decimal, Motor_1: Engine RPM
@@ -161,25 +161,40 @@ void CANParser::reinitializeTWAI()
 {
     Serial.println("Reinitializing TWAI driver...");
 
-    // Stop TWAI driver
-    if (twai_stop() == ESP_OK)
+    // twai_stop() requires TWAI_STATE_RUNNING; calling it from TWAI_STATE_BUS_OFF
+    // returns ESP_ERR_INVALID_STATE.  twai_driver_uninstall() accepts both STOPPED
+    // and BUS_OFF, so we can skip the stop step when the peripheral is already
+    // bus-off and go straight to uninstall.
+    twai_status_info_t cur_status;
+    bool in_bus_off = (twai_get_status_info(&cur_status) == ESP_OK &&
+                       cur_status.state == TWAI_STATE_BUS_OFF);
+
+    if (!in_bus_off)
     {
-        Serial.println("✓ CAN stopped");
-    }
-    else
-    {
-        Serial.println("⚠ Failed to stop CAN (may already be stopped)");
+        if (twai_stop() == ESP_OK)
+        {
+            Serial.println("✓ CAN stopped");
+        }
+        else
+        {
+            Serial.println("⚠ Failed to stop CAN");
+        }
     }
 
-    // Uninstall TWAI driver
-    if (twai_driver_uninstall() == ESP_OK)
+    // Uninstall TWAI driver (allowed from STOPPED or BUS_OFF states).
+    // If this fails the driver is still installed; attempting to install on top of
+    // it would also fail, leaving the peripheral in the same broken state.  Abort
+    // early so the next update() cycle retries the whole sequence.
+    if (twai_driver_uninstall() != ESP_OK)
     {
-        Serial.println("✓ CAN driver uninstalled");
+        Serial.println("✗ Failed to uninstall CAN driver - aborting reinit");
+        return;
     }
-    else
-    {
-        Serial.println("✗ Failed to uninstall CAN driver");
-    }
+    Serial.println("✓ CAN driver uninstalled");
+
+    // Reset fuel-counter tracking so the first Motor_5 frame after reconnect does
+    // not produce a spurious consumption spike from a stale counter value.
+    first_fuel_message = true;
 
     // Small delay to allow hardware to reset
     delay(100);
@@ -219,11 +234,28 @@ void CANParser::update()
 {
     // Check for network sync loss (no messages for NETWORK_SYNC_TIMEOUT)
     unsigned long now = millis();
+
+    // Detect TWAI bus-off immediately (caused by CAN bus transients during ignition cycling)
+    // Bus-off means the hardware has given up transmitting — it won't recover on its own.
+    // Check this before the timeout check so recovery happens in milliseconds, not several seconds.
+    twai_status_info_t twai_status;
+    if (twai_get_status_info(&twai_status) == ESP_OK &&
+        twai_status.state == TWAI_STATE_BUS_OFF)
+    {
+        Serial.println("⚠ TWAI bus-off detected - reinitializing immediately");
+        network_synced = false;
+        data.data_valid = false; // Show "waiting" state on display instead of stale values
+        reinitializeTWAI();
+        last_sync_check_time = now;
+        return;
+    }
+
     if (network_synced && data.last_can_message_time > 0 &&
         (now - data.last_can_message_time) > NETWORK_SYNC_TIMEOUT)
     {
         Serial.println("⚠ CAN network sync lost - reinitializing TWAI");
         network_synced = false;
+        data.data_valid = false; // Show "waiting" state on display instead of stale values
         reinitializeTWAI();
         last_sync_check_time = now;
         return; // Skip this update cycle to allow reinitialization

@@ -99,6 +99,7 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
     warningsHideClock = false;
     last_low_beam_on = false;
     last_warning_brake = 0;
+    last_data_valid = false;
 
     // Text warning overlay system
     twqHead = 0;
@@ -499,6 +500,40 @@ void DisplayManager::update(VehicleData &data)
             {
                 backlightOn();
             }
+
+            if (!data.data_valid)
+            {
+                // No valid CAN data yet — show a loading screen once
+                if (last_data_valid)
+                {
+                    // Transition valid → invalid: clear screen and draw loading message
+                    tft.fillScreen(COLOR_BG);
+                    tft.setFreeFont(ROBOTO16FONT);
+                    tft.setTextColor(COLOR_TEXT_MUTED, COLOR_BG);
+                    tft.setTextDatum(MC_DATUM);
+                    tft.drawString("Warte auf CAN-Bus...", 160, 240);
+                    tft.setTextDatum(TL_DATUM);
+                    last_data_valid = false;
+                }
+                break;
+            }
+
+            // Data just became valid — force a full redraw of all elements
+            if (!last_data_valid)
+            {
+                clearScreen();
+                drawStaticElements();
+                lastWarningMask = 0xFF;
+                last_hours = -1;
+                last_minutes = -1;
+                last_center_mode = -1;
+                last_outside_temp = -999;
+                last_fuel_level = -999;
+                last_cruise_speed = -999;
+                last_trip_distance = -999;
+                last_data_valid = true;
+            }
+
             drawWarnings(data);
             drawTime();
 
