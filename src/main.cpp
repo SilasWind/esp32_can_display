@@ -214,6 +214,10 @@ void loop()
                 display.dismissTextWarning();
                 Serial.println("Steering: OK → Dismiss text warning");
             }
+            else if (display.isNotificationsActive())
+            {
+                // OK does nothing on the notifications screen; CHANGE_SCREEN advances to menu
+            }
             else if (display.isDoorVisualizationActive())
             {
                 display.dismissDoorVisualization();

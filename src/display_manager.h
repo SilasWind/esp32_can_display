@@ -141,10 +141,26 @@ private:
     bool last_text_warning_shown;                                  // was overlay drawn last frame
     int lastDrawnTwqHead;                                          // twqHead value when overlay was last drawn
 
+    // Notification log — persistent history of every warning ever enqueued
+    static constexpr uint8_t NOTIF_LOG_SIZE = 16;
+    char notifLog[NOTIF_LOG_SIZE][48]; // ring buffer; newest = (notifLogHead-1) mod NOTIF_LOG_SIZE
+    uint8_t notifLogHead;              // next write position
+    uint8_t notifLogCount;             // number of valid entries (max NOTIF_LOG_SIZE)
+
+    // Notifications screen state
+    bool notificationsActive;
+    uint8_t notifViewIndex; // 0 = newest message, notifLogCount-1 = oldest
+    int lastNotifViewIndex; // change-detection: avoid full redraw every frame
+
     // Edge-detection state for text warnings
     bool prev_tde_text;
     bool prev_motortext_combined; // warning_motortext1 || warning_motortext2
     bool prev_motortext3;
+    // Icon warning edge-detection (top-bar icons)
+    bool prev_warning_oil_pressure;
+    bool prev_warning_coolant;
+    bool prev_warning_low_fuel;
+    bool prev_warning_washer_fluid;
     // Trailer light fault edge-detection
     bool prev_trailer_bl;
     bool prev_trailer_nsl;
@@ -171,6 +187,7 @@ private:
 
     void checkTextWarnings(VehicleData &data);
     void drawTextWarningOverlay(const char *message);
+    void drawNotificationsScreen();
 
     // Display mode state
     DisplayMode currentDisplayMode;
@@ -235,6 +252,9 @@ public:
     // Text warning overlay
     void dismissTextWarning(); // Skip current text warning (OK button)
     bool isTextWarningActive() const { return twqCount > 0; }
+
+    // Notifications screen
+    bool isNotificationsActive() const { return notificationsActive; }
 
     // Door visualization dismiss
     void dismissDoorVisualization(); // Hide door graphic until a new door opens

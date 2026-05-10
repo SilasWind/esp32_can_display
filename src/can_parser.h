@@ -30,7 +30,6 @@ struct VehicleData
     bool door_rear_right;          // Tuer_hinten_rechts_geoeffnet (rear right door open)
     bool door_hood;                // Motorhaube_geoeffnet (hood open)
     bool door_trunk;               // Heckdeckel_geoeffnet (trunk open)
-    bool bsk_anhaenger;            // BSK_Anhaenger (bit 2): trailer detected via BSG_Kombi (0x470)
     uint8_t dimming_level;         // Klemme_58d__BSG_Kombi_ (instrument cluster dimming, 0-100%, processed)
     uint8_t raw_dimming_level;     // Klemme_58d__BSG_Kombi_ (raw dimming value, 0-100%)
     float cruise_set_speed;        // MO2_GRA_Soll (cruise control set speed, km/h)
@@ -72,8 +71,7 @@ struct VehicleData
     // Washer fluid warning from Kombi_k1 (0x621)
     bool warning_washer_fluid; // KO1_WaschWasser (washer fluid warning)
 
-    // Trailer detection and light fault signals from mAnhaenger_1 (0x595)
-    bool trailer_detected;          // AG1_ANH_Erk (bit 7): trailer detected
+    // Light fault signals from mAnhaenger_1 (0x595)
     bool warning_trailer_bl;        // AG1_BL_def (bit 0): brake light defective
     bool warning_trailer_nsl;       // AG1_NSL_def (bit 1): rear fog light defective
     bool warning_trailer_rfl;       // AG1_RFL_def (bit 2): reverse light defective

@@ -37,7 +37,6 @@ CANParser::CANParser()
     data.door_rear_right = false;
     data.door_hood = false;
     data.door_trunk = false;
-    data.bsk_anhaenger = false;
     data.dimming_level = 100;
     data.raw_dimming_level = 0;
     data.cruise_set_speed = 0;
@@ -584,7 +583,6 @@ void CANParser::parseDoorStatusMessage(twai_message_t &msg)
     data.door_rear_right = (msg.data[1] >> 3) & 0x01; // bit 11: Tuer_hinten_rechts_geoeffnet
     data.door_hood = (msg.data[1] >> 4) & 0x01;       // bit 12: Motorhaube_geoeffnet
     data.door_trunk = (msg.data[1] >> 5) & 0x01;      // bit 13: Heckdeckel_geoeffnet
-    data.bsk_anhaenger = (msg.data[0] >> 2) & 0x01;   // bit 2: BSK_Anhaenger (trailer connected)
 
     // Klemme_58d__BSG_Kombi_: Instrument cluster dimming, bits 16-22 (7 bits in byte 2)
     uint8_t raw_dimming = msg.data[2] & 0x7F; // Lower 7 bits
@@ -729,8 +727,6 @@ void CANParser::parseTrailerMessage(twai_message_t &msg)
     // AG1_Licht_r_def   : 11|1@1+ - right tail light defective
     // AG1_Blinker_l_def : 14|1@1+ - left turn signal defective
     // AG1_Licht_l_def   : 15|1@1+ - left tail light defective
-    // AG1_ANH_Erk   : 7|1@1+ - trailer detected
-    data.trailer_detected = (msg.data[0] >> 7) & 0x01;
     data.warning_trailer_bl = (msg.data[0] >> 0) & 0x01;
     data.warning_trailer_nsl = (msg.data[0] >> 1) & 0x01;
     data.warning_trailer_rfl = (msg.data[0] >> 2) & 0x01;

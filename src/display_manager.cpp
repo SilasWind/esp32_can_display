@@ -107,9 +107,22 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
     twqShowTime = 0;
     last_text_warning_shown = false;
     lastDrawnTwqHead = -1;
+
+    // Notification log
+    notifLogHead = 0;
+    notifLogCount = 0;
+
+    // Notifications screen
+    notificationsActive = false;
+    notifViewIndex = 0;
+    lastNotifViewIndex = -1;
     prev_tde_text = false;
     prev_motortext_combined = false;
     prev_motortext3 = false;
+    prev_warning_oil_pressure = false;
+    prev_warning_coolant = false;
+    prev_warning_low_fuel = false;
+    prev_warning_washer_fluid = false;
     prev_trailer_bl = false;
     prev_trailer_nsl = false;
     prev_trailer_rfl = false;
@@ -285,7 +298,6 @@ void DisplayManager::fillDemoData(VehicleData &data)
     data.warning_coolant = (demoWarningMask >> 1) & 1;
     data.warning_washer_fluid = (demoWarningMask >> 2) & 1;
     data.warning_low_fuel = (demoWarningMask >> 3) & 1;
-    data.trailer_detected = (demoWarningMask >> 4) & 1;
     data.warning_brake = 0;
     data.rpm = 800.0f + 5200.0f * (0.5f + 0.5f * sinf(t * (2.0f * (float)M_PI / 12.0f)));
 
@@ -451,6 +463,14 @@ void DisplayManager::update(VehicleData &data)
     {
         drawMenu();
     }
+    else if (notificationsActive)
+    {
+        // Notifications screen: run edge detection so rising edges are still logged,
+        // but skip the auto-dismiss overlay and normal center drawing entirely.
+        if (currentDisplayMode == DisplayMode::FULL)
+            checkTextWarnings(data);
+        drawNotificationsScreen();
+    }
     else
     {
         // Handle different display modes
@@ -588,13 +608,12 @@ void DisplayManager::drawWarnings(VehicleData &data)
         uint16_t color;
     };
     WarningDef warnings[] = {
-        {data.trailer_detected || data.bsk_anhaenger, 0x25, COLOR_INFO}, // Tow hitch (trailer detected) – info
-        {data.warning_washer_fluid, 0x2E, COLOR_CAUTION},                // Washer fluid
-        {data.warning_low_fuel, 0x21, COLOR_CAUTION},                    // Low fuel
-        {data.warning_coolant, 0x22, COLOR_WARNING},                     // Coolant
-        {data.warning_oil_pressure, 0x26, COLOR_WARNING},                // Oil pressure (most critical)
+        {data.warning_washer_fluid, 0x2E, COLOR_CAUTION}, // Washer fluid
+        {data.warning_low_fuel, 0x21, COLOR_CAUTION},     // Low fuel
+        {data.warning_coolant, 0x22, COLOR_WARNING},      // Coolant
+        {data.warning_oil_pressure, 0x26, COLOR_WARNING}, // Oil pressure (most critical)
     };
-    const int NUM_WARNINGS = 5;
+    const int NUM_WARNINGS = sizeof(warnings) / sizeof(warnings[0]);
 
     // Build bitmask and count active warnings
     uint8_t newMask = 0;
@@ -1206,9 +1225,18 @@ void DisplayManager::drawCenterData(VehicleData &data)
 
 void DisplayManager::checkTextWarnings(VehicleData &data)
 {
-    // Enqueue a message if there is room in the circular buffer
+    // Enqueue a message: always add to persistent notification log, and add to the
+    // auto-dismiss overlay queue if there is room.
     auto enqueue = [&](const char *msg)
     {
+        // Persistent log (ring buffer, overwrites oldest when full)
+        strncpy(notifLog[notifLogHead], msg, 47);
+        notifLog[notifLogHead][47] = '\0';
+        notifLogHead = (notifLogHead + 1) % NOTIF_LOG_SIZE;
+        if (notifLogCount < NOTIF_LOG_SIZE)
+            notifLogCount++;
+
+        // Auto-dismiss overlay queue
         if (twqCount < TEXT_WARNING_QUEUE_SIZE)
         {
             strncpy(textWarningQueue[twqTail], msg, 47);
@@ -1225,6 +1253,19 @@ void DisplayManager::checkTextWarnings(VehicleData &data)
     // Detect rising edges and enqueue the matching message
     bool motortext_combined = data.warning_motortext1 || data.warning_motortext2;
 
+    // Icon warnings (top bar)
+    if (data.warning_oil_pressure && !prev_warning_oil_pressure)
+        enqueue("Öldruck zu niedrig!\nMotor abstellen.");
+    if (data.warning_coolant && !prev_warning_coolant)
+        enqueue("Kühlmittelstand\nprüfen.");
+    if (data.warning_low_fuel && !prev_warning_low_fuel)
+    {
+        char fuelMsg[48];
+        snprintf(fuelMsg, sizeof(fuelMsg), "Bitte tanken.\nReichweite: %.0f km.", data.distance_to_empty);
+        enqueue(fuelMsg);
+    }
+    if (data.warning_washer_fluid && !prev_warning_washer_fluid)
+        enqueue("Waschwasser\nnachfüllen.");
     if (data.warning_tde_text && !prev_tde_text)
         enqueue("Tankdeckel prüfen.");
     if (motortext_combined && !prev_motortext_combined)
@@ -1281,6 +1322,10 @@ void DisplayManager::checkTextWarnings(VehicleData &data)
     prev_tde_text = data.warning_tde_text;
     prev_motortext_combined = motortext_combined;
     prev_motortext3 = data.warning_motortext3;
+    prev_warning_oil_pressure = data.warning_oil_pressure;
+    prev_warning_coolant = data.warning_coolant;
+    prev_warning_low_fuel = data.warning_low_fuel;
+    prev_warning_washer_fluid = data.warning_washer_fluid;
     prev_trailer_bl = data.warning_trailer_bl;
     prev_trailer_nsl = data.warning_trailer_nsl;
     prev_trailer_rfl = data.warning_trailer_rfl;
@@ -1364,6 +1409,71 @@ void DisplayManager::drawTextWarningOverlay(const char *message)
     tft.drawString("OK zum Bestätigen", 160, 378);
 
     tft.setTextDatum(TL_DATUM); // reset datum
+}
+
+void DisplayManager::drawNotificationsScreen()
+{
+    if (lastNotifViewIndex == (int)notifViewIndex)
+        return; // nothing changed; avoid flicker by skipping the redraw
+
+    lastNotifViewIndex = (int)notifViewIndex;
+
+    // Full-screen clear
+    tft.fillScreen(COLOR_BG);
+
+    // Header bar
+    const uint16_t HDR_COLOR = tft.color565(30, 60, 120);
+    tft.fillRect(0, 0, 320, 52, HDR_COLOR);
+    tft.setFreeFont(ROBOTO14FONT);
+    tft.setTextColor(TFT_WHITE, HDR_COLOR);
+    tft.setTextDatum(MC_DATUM);
+    tft.drawString("Hinweise", 160, 26);
+
+    if (notifLogCount == 0)
+    {
+        tft.setFreeFont(&__Roboto_Regular14pt8b);
+        tft.setTextColor(COLOR_TEXT_MUTED, COLOR_BG);
+        tft.setTextDatum(MC_DATUM);
+        tft.drawString("Keine Hinweise.", 160, 240);
+        tft.setTextDatum(TL_DATUM);
+        return;
+    }
+
+    // Resolve physical index: 0 = newest, stored at (notifLogHead - 1) mod NOTIF_LOG_SIZE
+    uint8_t physIndex = (uint8_t)((notifLogHead + NOTIF_LOG_SIZE - 1 - notifViewIndex) % NOTIF_LOG_SIZE);
+    const char *message = notifLog[physIndex];
+
+    // Message text — honour embedded '\n' line break
+    tft.setFreeFont(&__Roboto_Regular14pt8b);
+    tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+    tft.setTextDatum(MC_DATUM);
+
+    const char *nlPos = strchr(message, '\n');
+    if (nlPos != nullptr)
+    {
+        char line1[48], line2[48];
+        size_t len1 = (size_t)(nlPos - message);
+        strncpy(line1, message, len1);
+        line1[len1] = '\0';
+        strncpy(line2, nlPos + 1, 47);
+        line2[47] = '\0';
+        tft.drawString(line1, 160, 210);
+        tft.drawString(line2, 160, 250);
+    }
+    else
+    {
+        tft.drawString(message, 160, 230);
+    }
+
+    // Page counter  e.g. "2 / 5"
+    tft.setFreeFont(ROBOTO14FONT);
+    tft.setTextColor(COLOR_TEXT_MUTED, COLOR_BG);
+    tft.setTextDatum(MC_DATUM);
+    char pageStr[16];
+    snprintf(pageStr, sizeof(pageStr), "%u / %u", (unsigned)(notifViewIndex + 1), (unsigned)notifLogCount);
+    tft.drawString(pageStr, 160, 390);
+
+    tft.setTextDatum(TL_DATUM);
 }
 
 void DisplayManager::dismissDoorVisualization()
@@ -1711,6 +1821,16 @@ void DisplayManager::drawCarVisualization(VehicleData &data)
 
 void DisplayManager::cycleCenterDataUp()
 {
+    if (notificationsActive)
+    {
+        // Scroll toward newer message
+        if (notifViewIndex > 0)
+        {
+            notifViewIndex--;
+            lastNotifViewIndex = -1; // force redraw
+        }
+        return;
+    }
     centerPageIndex = (centerPageIndex + 1) % NUM_CENTER_PAGES;
     last_center_mode = -1; // Force mode change detection
 
@@ -1719,6 +1839,16 @@ void DisplayManager::cycleCenterDataUp()
 
 void DisplayManager::cycleCenterDataDown()
 {
+    if (notificationsActive)
+    {
+        // Scroll toward older message
+        if (notifViewIndex < notifLogCount - 1)
+        {
+            notifViewIndex++;
+            lastNotifViewIndex = -1; // force redraw
+        }
+        return;
+    }
     centerPageIndex = (centerPageIndex + NUM_CENTER_PAGES - 1) % NUM_CENTER_PAGES;
     last_center_mode = -1; // Force mode change detection
 
@@ -1819,21 +1949,17 @@ void DisplayManager::clearScreen()
 
 void DisplayManager::toggleMenu()
 {
-    menuActive = !menuActive;
-
-    if (menuActive)
+    if (notificationsActive)
     {
-        // Enter menu
+        // Notifications → Menu
+        notificationsActive = false;
+        menuActive = true;
         menuSelection = 0;
         adjustingValue = false;
         adjustingTimeField = 0;
-
-        // Snapshot current time into temp fields
         unsigned long seconds = (millis() + timeSetMillis) / 1000;
         tempHours = (seconds / 3600) % 24;
         tempMinutes = (seconds / 60) % 60;
-
-        // Force full menu draw
         lastMenuSelection = -1;
         lastAdjustingValue = !adjustingValue;
         lastAdjustingTimeField = -1;
@@ -1841,19 +1967,16 @@ void DisplayManager::toggleMenu()
         lastTempMinutes = -1;
         lastBrightnessMenu = -1;
         menuNeedsRedraw = true;
-
         clearScreen();
     }
-    else
+    else if (menuActive)
     {
-        // Exit menu: restore main UI
+        // Menu → Normal
+        menuActive = false;
         adjustingValue = false;
         menuNeedsRedraw = true;
-
         clearScreen();
         drawStaticElements();
-
-        // Force redraw of dynamic fields on next update
         last_center_value = -999;
         last_center_mode = -1;
         last_trip_distance = -999;
@@ -1872,6 +1995,35 @@ void DisplayManager::toggleMenu()
         last_oil_temp = -999;
         last_instant_consumption = -999;
         last_average_consumption = -999;
+    }
+    else
+    {
+        // Normal → Notifications (if any messages exist) or straight to Menu
+        if (notifLogCount > 0)
+        {
+            notificationsActive = true;
+            notifViewIndex = 0; // start at the newest message
+            lastNotifViewIndex = -1;
+            clearScreen();
+        }
+        else
+        {
+            menuActive = true;
+            menuSelection = 0;
+            adjustingValue = false;
+            adjustingTimeField = 0;
+            unsigned long seconds = (millis() + timeSetMillis) / 1000;
+            tempHours = (seconds / 3600) % 24;
+            tempMinutes = (seconds / 60) % 60;
+            lastMenuSelection = -1;
+            lastAdjustingValue = !adjustingValue;
+            lastAdjustingTimeField = -1;
+            lastTempHours = -1;
+            lastTempMinutes = -1;
+            lastBrightnessMenu = -1;
+            menuNeedsRedraw = true;
+            clearScreen();
+        }
     }
 }
 
