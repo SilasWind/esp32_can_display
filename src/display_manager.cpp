@@ -1248,11 +1248,26 @@ void DisplayManager::checkTextWarnings(VehicleData &data)
         strncpy(buf + 3, msg, 44);
         buf[47] = '\0';
 
-        // Persistent log (ring buffer, overwrites oldest when full)
-        memcpy(notifLog[notifLogHead], buf, 48);
-        notifLogHead = (notifLogHead + 1) % NOTIF_LOG_SIZE;
-        if (notifLogCount < NOTIF_LOG_SIZE)
-            notifLogCount++;
+        // Persistent log keeps only unique messages; compare the full fixed-size
+        // buffer because non-warning entries store a '\0' color flag in byte 2.
+        bool alreadyLogged = false;
+        for (uint8_t i = 0; i < notifLogCount; i++)
+        {
+            uint8_t physIndex = (uint8_t)((notifLogHead + NOTIF_LOG_SIZE - notifLogCount + i) % NOTIF_LOG_SIZE);
+            if (memcmp(notifLog[physIndex], buf, sizeof(buf)) == 0)
+            {
+                alreadyLogged = true;
+                break;
+            }
+        }
+
+        if (!alreadyLogged)
+        {
+            memcpy(notifLog[notifLogHead], buf, sizeof(buf));
+            notifLogHead = (notifLogHead + 1) % NOTIF_LOG_SIZE;
+            if (notifLogCount < NOTIF_LOG_SIZE)
+                notifLogCount++;
+        }
 
         // Auto-dismiss overlay queue
         if (twqCount < TEXT_WARNING_QUEUE_SIZE)

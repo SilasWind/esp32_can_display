@@ -133,6 +133,9 @@ private:
     uint32_t last_saved_odometer;
     unsigned long last_odometer_save_time;
 
+    // TWAI sync monitoring and recovery
+    bool network_synced;
+    unsigned long last_sync_check_time;
     void reinitializeTWAI();
 
     // CAN message logging

@@ -90,6 +90,10 @@ CANParser::CANParser()
     last_saved_odometer = data.odometer;
     last_odometer_save_time = 0;
 
+    // TWAI sync monitoring
+    network_synced = false;
+    last_sync_check_time = 0;
+
     // Distance to empty tracking
     data.long_term_avg_consumption = 6.7; // Start with assumed average
     data.distance_to_empty = 0;
@@ -147,6 +151,10 @@ void CANParser::begin()
 
     // Record start time for logging timestamps
     startTime = micros();
+
+    // Mark network as synced initially
+    network_synced = true;
+    last_sync_check_time = millis();
 }
 
 void CANParser::reinitializeTWAI()
@@ -238,9 +246,22 @@ void CANParser::update()
         twai_status.state == TWAI_STATE_BUS_OFF)
     {
         Serial.println("⚠ TWAI bus-off detected - reinitializing immediately");
+        network_synced = false;
         data.data_valid = false; // Show "waiting" state on display instead of stale values
         reinitializeTWAI();
+        last_sync_check_time = now;
         return;
+    }
+
+    if (network_synced && data.last_can_message_time > 0 &&
+        (now - data.last_can_message_time) > NETWORK_SYNC_TIMEOUT)
+    {
+        Serial.println("⚠ CAN network sync lost - reinitializing TWAI");
+        network_synced = false;
+        data.data_valid = false; // Show "waiting" state on display instead of stale values
+        reinitializeTWAI();
+        last_sync_check_time = now;
+        return; // Skip this update cycle to allow reinitialization
     }
 
     twai_message_t message;
@@ -256,6 +277,13 @@ void CANParser::update()
         messages_processed++;
         data.data_valid = true;
         data.last_can_message_time = millis(); // Track CAN bus activity
+
+        // Mark network as synced when receiving messages
+        if (!network_synced)
+        {
+            Serial.println("✓ CAN network sync restored");
+            network_synced = true;
+        }
 
         // Log message if logging is enabled
         if (loggingEnabled)
