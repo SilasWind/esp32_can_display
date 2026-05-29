@@ -315,6 +315,8 @@ void loop()
     // Power management: adjust CPU frequency and loop delay based on display mode
     static DisplayManager::DisplayMode lastDisplayMode = DisplayManager::DisplayMode::FULL;
     DisplayManager::DisplayMode currentMode = display.getDisplayMode();
+    int targetCpuFrequency = getCpuFrequencyMhz();
+    int targetMaxMessagesPerUpdate = 32;
 
     // Change CPU frequency when display mode changes
     if (currentMode != lastDisplayMode)
@@ -322,24 +324,43 @@ void loop()
         if (currentMode == DisplayManager::DisplayMode::OFF)
         {
             // Screen off: reduce CPU to minimum
-            setCpuFrequencyMhz(CPU_FREQ_LOW);
-            canParser.setMaxMessagesPerUpdate(8);
-            Serial.printf("Power save: CPU → %d MHz, CAN → 8 msg/update (screen OFF)\n", getCpuFrequencyMhz());
+            targetCpuFrequency = CPU_FREQ_LOW;
+            targetMaxMessagesPerUpdate = 8;
         }
         else if (currentMode == DisplayManager::DisplayMode::LIMITED)
         {
             // Limited mode: use low CPU frequency
-            setCpuFrequencyMhz(CPU_FREQ_LOW);
-            canParser.setMaxMessagesPerUpdate(16);
-            Serial.printf("Power save: CPU → %d MHz, CAN → 16 msg/update (screen LIMITED)\n", getCpuFrequencyMhz());
+            targetCpuFrequency = CPU_FREQ_LOW;
+            targetMaxMessagesPerUpdate = 16;
         }
         else // FULL mode
         {
             // Full mode: use high CPU frequency
-            setCpuFrequencyMhz(CPU_FREQ_HIGH);
-            canParser.setMaxMessagesPerUpdate(32);
-            Serial.printf("Performance: CPU → %d MHz, CAN → 32 msg/update (screen FULL)\n", getCpuFrequencyMhz());
+            targetCpuFrequency = CPU_FREQ_HIGH;
+            targetMaxMessagesPerUpdate = 32;
         }
+
+        int previousCpuFrequency = getCpuFrequencyMhz();
+        if (targetCpuFrequency != previousCpuFrequency)
+        {
+            setCpuFrequencyMhz(targetCpuFrequency);
+            canParser.handleCpuFrequencyChange();
+        }
+
+        canParser.setMaxMessagesPerUpdate(targetMaxMessagesPerUpdate);
+
+        if (currentMode == DisplayManager::DisplayMode::FULL)
+        {
+            Serial.printf("Performance: CPU → %d MHz, CAN → %d msg/update (screen FULL)\n", getCpuFrequencyMhz(), targetMaxMessagesPerUpdate);
+        }
+        else
+        {
+            Serial.printf("Power save: CPU → %d MHz, CAN → %d msg/update (screen %s)\n",
+                          getCpuFrequencyMhz(),
+                          targetMaxMessagesPerUpdate,
+                          currentMode == DisplayManager::DisplayMode::OFF ? "OFF" : "LIMITED");
+        }
+
         lastDisplayMode = currentMode;
     }
 
