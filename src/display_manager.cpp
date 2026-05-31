@@ -51,6 +51,7 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
                                    centerValuePrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
                                    timePrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
                                    cruisePrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
+                                   odometerPrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
                                    tripPrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
                                    menuBrightnessPrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
                                    menuTimePrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
@@ -80,10 +81,11 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
     last_trip_distance = -999;
     last_trip_cursor_x = -1; // Force initial draw
     last_cruise_speed = -999;
+    last_cruise_status = -1;
     last_odometer = 0xFFFFFFFFUL;
-    last_cruise_slot_showing_odometer = false;
     last_outside_temp = -999;
     last_fuel_level = -999;
+    last_dte_valid = false;
     last_hours = -1;
     last_minutes = -1;
     last_door_open = false;
@@ -254,6 +256,7 @@ void DisplayManager::fillDemoData(VehicleData &data)
     // Fuel & range
     data.fuel_level = 35.0f + 25.0f * sinf(t * (2.0f * (float)M_PI / 60.0f));
     data.distance_to_empty = 425.0f + 375.0f * sinf(t * (2.0f * (float)M_PI / 60.0f));
+    data.distance_to_empty_valid = true;
 
     // Instant consumption: -5..25 l/100km  (negative = l/h at idle)
     data.instant_consumption = 10.0f + 15.0f * sinf(t * (2.0f * (float)M_PI / 15.0f));
@@ -275,9 +278,21 @@ void DisplayManager::fillDemoData(VehicleData &data)
     // Odometer
     data.odometer = 150000UL + (uint32_t)(t / 3.6f);
 
-    // Cruise control: active 10 s on, 10 s off
-    bool cruiseActive = (((uint32_t)(t / 10.0f)) % 2 == 0);
-    data.cruise_set_speed = cruiseActive ? 110.0f : 0.0f;
+    // Cruise control: active 5 s on, 5 s off, with a new random set speed each second
+    bool cruiseActive = (((uint32_t)(t / 5.0f)) % 2 == 0);
+    static uint32_t lastCruiseSpeedSecond = UINT32_MAX;
+    static float demoCruiseSpeed = 110.0f;
+    uint32_t currentSecond = (uint32_t)t;
+    if (cruiseActive && currentSecond != lastCruiseSpeedSecond)
+    {
+        demoCruiseSpeed = 30.0f + (float)(rand() % 111); // 30..140 km/h
+        lastCruiseSpeedSecond = currentSecond;
+    }
+    else if (!cruiseActive)
+    {
+        lastCruiseSpeedSecond = UINT32_MAX;
+    }
+    data.cruise_set_speed = cruiseActive ? demoCruiseSpeed : 0.0f;
     data.cruise_control_status = cruiseActive ? 1 : 0;
 
     // Warnings: a random combination of active warnings is chosen every 4 seconds.
@@ -520,6 +535,8 @@ void DisplayManager::update(VehicleData &data)
                     tft.fillRect(0, 71, 320, 313, COLOR_BG);
                     lastDrawnTwqHead = (int)twqHead;
                     last_text_warning_shown = true;
+                    last_cruise_speed = -999;
+                    last_cruise_status = -1;
                     drawTextWarningOverlay(textWarningQueue[twqHead]);
                 }
             }
@@ -531,6 +548,8 @@ void DisplayManager::update(VehicleData &data)
                     tft.fillRect(0, 71, 320, 313, COLOR_BG);
                     last_text_warning_shown = false;
                     lastDrawnTwqHead = -1;
+                    last_cruise_speed = -999;
+                    last_cruise_status = -1;
                     last_car_visualization_shown = false;
                     last_center_mode = -1;
                     last_door_driver = false;
@@ -564,6 +583,8 @@ void DisplayManager::update(VehicleData &data)
                     if (!last_car_visualization_shown)
                     {
                         tft.fillRect(0, 71, 320, 313, COLOR_BG);
+                        last_cruise_speed = -999;
+                        last_cruise_status = -1;
                         last_car_visualization_shown = true;
                     }
                     drawCarVisualization(data);
@@ -577,6 +598,8 @@ void DisplayManager::update(VehicleData &data)
                         last_car_visualization_shown = false;
                         // Force redraw of center data
                         last_center_mode = -1;
+                        last_cruise_speed = -999;
+                        last_cruise_status = -1;
                         // Reset door tracking so next door open is detected as a change
                         last_door_driver = false;
                         last_door_passenger = false;
@@ -586,10 +609,11 @@ void DisplayManager::update(VehicleData &data)
                         last_door_trunk = false;
                     }
                     drawCenterData(data);
+                    drawCruiseControl(data);
                 }
             }
             drawOutsideTemp(data);
-            drawCruiseControl(data);
+            drawOdometer(data);
             drawTripOdometer(data);
             break;
         }
@@ -1105,22 +1129,24 @@ void DisplayManager::drawCenterData(VehicleData &data)
     bool modeChanged = ((int)mode != last_center_mode);
     bool valueChanged = abs(value - last_center_value) > 0.5; // Higher threshold to reduce flickering
     bool fuelChanged = (mode == CenterPage::DistanceToEmpty) && (abs(data.fuel_level - last_fuel_level) > 0.5);
+    bool dteValidChanged = (mode == CenterPage::DistanceToEmpty) && (data.distance_to_empty_valid != last_dte_valid);
 
-    // For DTE (mode 3), only update every 30 seconds
+    // For DTE (mode 3), allow a refresh every 10 seconds and always when switching to the page.
     if (mode == CenterPage::DistanceToEmpty)
     {
         unsigned long currentTime = millis();
-        if (last_dte_update == 0 || (currentTime - last_dte_update < 30000 && !modeChanged))
+        bool refreshDue = modeChanged || last_dte_update == 0 || (currentTime - last_dte_update >= 10000);
+        if (!refreshDue)
         {
-            valueChanged = false; // Suppress updates unless 30 seconds have passed
+            valueChanged = false;
         }
-        else if (valueChanged || modeChanged)
+        else if (valueChanged || modeChanged || dteValidChanged)
         {
-            last_dte_update = currentTime; // Reset timer when updating
+            last_dte_update = currentTime;
         }
     }
 
-    if (modeChanged || valueChanged || fuelChanged)
+    if (modeChanged || valueChanged || fuelChanged || dteValidChanged)
     {
         // Only clear if mode changed (different label/unit)
         if (modeChanged)
@@ -1149,7 +1175,16 @@ void DisplayManager::drawCenterData(VehicleData &data)
         char tempStr[10];
         char valueStr[10];
         int leftPad = 0, rightPad = 0;
-        if (mode == CenterPage::Speed || mode == CenterPage::DistanceToEmpty)
+        if (mode == CenterPage::DistanceToEmpty && !data.distance_to_empty_valid)
+        {
+            strcpy(tempStr, "-");
+            int len = strlen(tempStr);
+            int totalPad = 5 - len;
+            leftPad = totalPad / 2;
+            rightPad = totalPad - leftPad;
+            sprintf(valueStr, "%*s%s%*s", leftPad, "", tempStr, rightPad, "");
+        }
+        else if (mode == CenterPage::Speed || mode == CenterPage::DistanceToEmpty)
         {
             // Speed, DTE - no decimals
             sprintf(tempStr, "%.0f", value);
@@ -1229,6 +1264,10 @@ void DisplayManager::drawCenterData(VehicleData &data)
 
         last_center_value = value;
         last_center_mode = (int)mode;
+        if (mode == CenterPage::DistanceToEmpty)
+        {
+            last_dte_valid = data.distance_to_empty_valid;
+        }
     }
 }
 
@@ -1563,6 +1602,8 @@ void DisplayManager::dismissDoorVisualization()
         tft.fillRect(0, 71, 320, 313, COLOR_BG);
         last_car_visualization_shown = false;
         last_center_mode = -1;
+        last_cruise_speed = -999;
+        last_cruise_status = -1;
     }
 }
 
@@ -1629,85 +1670,79 @@ void DisplayManager::drawOutsideTemp(VehicleData &data)
 
 void DisplayManager::drawCruiseControl(VehicleData &data)
 {
-    // Bottom left: Cruise control speed
+    // Bottom-left of the center area: cruise control speed
     float cruise_speed = data.cruise_set_speed;
-
-    // When cruise is disabled (0 km/h or status is off), show odometer instead.
-    bool cruiseActive = (cruise_speed > 0.5f) && (data.cruise_control_status != 0);
-    bool showOdometer = !cruiseActive;
-
-    bool needsRedraw = false;
-    if (showOdometer)
-    {
-        needsRedraw = (!last_cruise_slot_showing_odometer) || (data.odometer != last_odometer);
-    }
-    else
-    {
-        needsRedraw = (last_cruise_slot_showing_odometer) || (cruise_speed != last_cruise_speed);
-    }
+    int cruise_status = data.cruise_control_status;
+    bool cruiseEnabled = (cruise_status != 0);
+    bool needsRedraw = (fabsf(cruise_speed - last_cruise_speed) > 0.1f) ||
+                       (cruise_status != last_cruise_status);
 
     if (needsRedraw)
     {
-        const int slotX = 10;
-        const int slotY = 442;
-        const int slotW = 220;
-        const int slotH = 40;
+        const int slotX = 12;
+        const int slotY = 336;
+        const int slotW = 170;
+        const int slotH = 42;
+        const int iconX = 18;
+        const int iconBaseline = 367;
+        const int textX = 50;
+        const int textBaseline = 366;
 
-        int iconX = 20;
-        int iconY = 448; // Y position for 32x32 icon
+        tft.fillRect(slotX, slotY, slotW, slotH, COLOR_BG);
 
-        // Only hard-clear the slot when switching between modes (prevents “black rectangle” artifacts)
-        if (showOdometer != last_cruise_slot_showing_odometer)
+        uint16_t fg = cruiseEnabled ? COLOR_TEXT_PRIMARY : COLOR_DISABLED;
+
+        tft.setFreeFont(ICONS18FONT);
+        tft.setTextColor(cruiseEnabled ? COLOR_INFO : COLOR_DISABLED, COLOR_BG);
+        tft.setCursor(iconX, iconBaseline);
+        tft.printf("\u0020");
+
+        tft.setFreeFont(ROBOTO16FONT);
+        tft.setCursor(textX, textBaseline);
+        cruisePrint.setTextColor(fg, COLOR_BG);
+
+        char cruiseStr[16];
+        if (cruise_speed <= 0.5f)
         {
-            tft.fillRect(slotX, slotY, slotW, slotH, COLOR_BG);
-        }
-
-        if (cruiseActive)
-        {
-            // Draw cruise icon + set speed
-            tft.setFreeFont(ICONS18FONT);
-            tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-            tft.setCursor(iconX, iconY + 23); // Adjust Y for baseline
-            tft.printf("\u0020");             // Cruise control icon
-
-            tft.setFreeFont(ROBOTO16FONT);
-            tft.setCursor(iconX + 35, 467);
-            cruisePrint.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-
-            char cruiseStr[16];
-            // Calculate multiplier from displayed_speed / actual_speed ratio
-            float multiplier = 1.075; // Default fallback
-            if (data.speed > 5.0f)    // Only calculate if actual speed is meaningful
-            {
-                multiplier = data.displayed_speed / data.speed;
-            }
-            sprintf(cruiseStr, "%3.0f km/h", cruise_speed * multiplier); // Fixed width
-            cruisePrint.print(cruiseStr);
+            sprintf(cruiseStr, " --");
         }
         else
         {
-            // Cruise off: show odometer (no icon), aligned similar to the clock
-            tft.setFreeFont(ROBOTO16FONT);
-            tft.setCursor(10, 467);
-
-            char odoStr[20];
-            if (data.odometer == 0)
+            float multiplier = 1.075f;
+            if (data.speed > 5.0f)
             {
-                // No odometer data received yet - show placeholder in grey
-                cruisePrint.setTextColor(COLOR_TEXT_MUTED, COLOR_BG);
-                sprintf(odoStr, "     -- km");
+                multiplier = data.displayed_speed / data.speed;
             }
-            else
-            {
-                cruisePrint.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-                sprintf(odoStr, "%7lu km", (unsigned long)data.odometer);
-            }
-            cruisePrint.print(odoStr);
+            sprintf(cruiseStr, "%3.0f km/h", cruise_speed * multiplier);
         }
+        cruisePrint.print(cruiseStr);
 
         last_cruise_speed = cruise_speed;
+        last_cruise_status = cruise_status;
+    }
+}
+
+void DisplayManager::drawOdometer(VehicleData &data)
+{
+    if (data.odometer != last_odometer)
+    {
+        tft.setFreeFont(ROBOTO16FONT);
+        tft.setCursor(10, 467);
+
+        char odoStr[20];
+        if (data.odometer == 0)
+        {
+            odometerPrint.setTextColor(COLOR_TEXT_MUTED, COLOR_BG);
+            sprintf(odoStr, "     -- km");
+        }
+        else
+        {
+            odometerPrint.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+            sprintf(odoStr, "%7lu km", (unsigned long)data.odometer);
+        }
+        odometerPrint.print(odoStr);
+
         last_odometer = data.odometer;
-        last_cruise_slot_showing_odometer = showOdometer;
     }
 }
 
@@ -1768,26 +1803,7 @@ void DisplayManager::drawLimitedDisplay(VehicleData &data)
     // Draw car visualization with door overlays
     drawCarVisualization(data);
 
-    if (data.odometer != last_odometer)
-    {
-        tft.setFreeFont(ROBOTO16FONT);
-        tft.setCursor(10, 467);
-        char odoStr[20];
-        if (data.odometer == 0)
-        {
-            // No odometer data received yet - show placeholder in grey
-            cruisePrint.setTextColor(COLOR_TEXT_MUTED, COLOR_BG);
-            sprintf(odoStr, "     -- km");
-        }
-        else
-        {
-            cruisePrint.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
-            sprintf(odoStr, "%7lu km", (unsigned long)data.odometer);
-        }
-        cruisePrint.print(odoStr);
-
-        last_odometer = data.odometer;
-    }
+    drawOdometer(data);
     drawTripOdometer(data);
 }
 
@@ -1986,10 +2002,11 @@ void DisplayManager::updateDisplayMode(VehicleData &data)
             last_trip_distance = -999;
             last_trip_cursor_x = -1;
             last_cruise_speed = -999;
+            last_cruise_status = -1;
             last_odometer = 0xFFFFFFFFUL;
-            last_cruise_slot_showing_odometer = false;
             last_outside_temp = -999;
             last_fuel_level = -999;
+            last_dte_valid = false;
             last_hours = -1;
             last_minutes = -1;
             last_door_open = false;
@@ -2052,10 +2069,11 @@ void DisplayManager::toggleMenu()
         last_trip_distance = -999;
         last_trip_cursor_x = -1;
         last_cruise_speed = -999;
+        last_cruise_status = -1;
         last_odometer = 0xFFFFFFFFUL;
-        last_cruise_slot_showing_odometer = false;
         last_outside_temp = -999;
         last_fuel_level = -999;
+        last_dte_valid = false;
         last_hours = -1;
         last_minutes = -1;
         last_door_open = false;

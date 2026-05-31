@@ -51,6 +51,7 @@ struct VehicleData
     // Distance to empty calculation
     float long_term_avg_consumption; // Long-term average consumption (l/100km)
     float distance_to_empty;         // Calculated distance to empty (km)
+    bool distance_to_empty_valid;    // True once DTE can be calculated from valid inputs
     int consumption_samples;         // Number of valid samples collected
 
     // Steering wheel buttons from Lenkradtasten (0x5C1)

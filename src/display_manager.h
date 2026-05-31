@@ -46,6 +46,7 @@ private:
     FlickerFreePrint<TFT_eSPI> centerValuePrint;        // Flicker-free printing for center value
     FlickerFreePrint<TFT_eSPI> timePrint;               // Flicker-free printing for clock
     FlickerFreePrint<TFT_eSPI> cruisePrint;             // Flicker-free printing for cruise speed
+    FlickerFreePrint<TFT_eSPI> odometerPrint;           // Flicker-free printing for odometer
     FlickerFreePrint<TFT_eSPI> tripPrint;               // Flicker-free printing for trip distance
     FlickerFreePrint<TFT_eSPI> menuBrightnessPrint;     // Flicker-free printing for menu brightness value
     FlickerFreePrint<TFT_eSPI> menuTimePrint;           // Flicker-free printing for menu time value
@@ -97,10 +98,11 @@ private:
     float last_trip_distance;
     int last_trip_cursor_x; // Track cursor position for trip odometer
     float last_cruise_speed;
+    int last_cruise_status;
     uint32_t last_odometer;
-    bool last_cruise_slot_showing_odometer;
     float last_outside_temp;
     float last_fuel_level;
+    bool last_dte_valid;
     int last_hours;
     int last_minutes;
     bool last_door_open;                 // Track door status
@@ -203,6 +205,7 @@ private:
     void drawCenterData(VehicleData &data);
     void drawOutsideTemp(VehicleData &data);
     void drawCruiseControl(VehicleData &data);
+    void drawOdometer(VehicleData &data);
     void drawTripOdometer(VehicleData &data);
     void drawLimitedDisplay(VehicleData &data);   // Limited mode: time, door status, odometer
     void drawCarVisualization(VehicleData &data); // Car with door overlays

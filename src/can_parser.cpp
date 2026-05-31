@@ -97,6 +97,7 @@ CANParser::CANParser()
     // Distance to empty tracking
     data.long_term_avg_consumption = 6.7; // Start with assumed average
     data.distance_to_empty = 0;
+    data.distance_to_empty_valid = false;
     data.consumption_samples = 0;
     last_fuel_counter = 0;
     last_overflow_flag = false;
@@ -712,10 +713,12 @@ void CANParser::updateDistanceToEmpty()
     if (data.fuel_level > 0 && data.long_term_avg_consumption > 0)
     {
         data.distance_to_empty = (data.fuel_level / data.long_term_avg_consumption) * 100.0;
+        data.distance_to_empty_valid = true;
     }
     else
     {
         data.distance_to_empty = 0;
+        data.distance_to_empty_valid = false;
     }
 }
 
