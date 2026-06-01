@@ -41,6 +41,7 @@ CANParser::CANParser()
     data.raw_dimming_level = 0;
     data.cruise_set_speed = 0;
     data.cruise_control_status = 0;
+    data.cruise_main_switch_on = false;
     data.outside_temp = 0;
     data.fuel_level = 0;
     data.displayed_speed = 0;
@@ -461,8 +462,10 @@ void CANParser::parseFuelMessage(twai_message_t &msg)
     // Motor_5 (0x480) signals from vw_pq.dbc:
     // MO5_Verbrauch: Fuel consumption counter (15-bit, µl), bits 16-30
     // MO5_UeberlVerb: Consumption counter overflow, bit 31
+    // MO5_GRA_Hauptsch: Cruise control main switch, bit 50
     uint16_t fuel_counter = msg.data[2] | ((msg.data[3] & 0x7F) << 8);
     bool overflow_flag = (msg.data[3] >> 7) & 0x01;
+    data.cruise_main_switch_on = (msg.data[6] >> 2) & 0x01;
 
     unsigned long now = micros();
 

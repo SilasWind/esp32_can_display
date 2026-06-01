@@ -99,6 +99,7 @@ private:
     int last_trip_cursor_x; // Track cursor position for trip odometer
     float last_cruise_speed;
     int last_cruise_status;
+    bool last_cruise_main_switch_on;
     uint32_t last_odometer;
     float last_outside_temp;
     float last_fuel_level;

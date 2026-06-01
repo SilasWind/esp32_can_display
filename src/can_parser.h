@@ -34,6 +34,7 @@ struct VehicleData
     uint8_t raw_dimming_level;     // Klemme_58d__BSG_Kombi_ (raw dimming value, 0-100%)
     float cruise_set_speed;        // MO2_GRA_Soll (cruise control set speed, km/h)
     uint8_t cruise_control_status; // MO2_Sta_GRA (cruise control status, 0=off)
+    bool cruise_main_switch_on;    // MO5_GRA_Hauptsch (cruise control main switch)
     float outside_temp;            // Aussentemperatur_gefiltert (°C)
     float fuel_level;              // Tankinhalt (liters)
     uint32_t odometer;             // Kilometerstand (km)

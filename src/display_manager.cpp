@@ -82,6 +82,7 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
     last_trip_cursor_x = -1; // Force initial draw
     last_cruise_speed = -999;
     last_cruise_status = -1;
+    last_cruise_main_switch_on = false;
     last_odometer = 0xFFFFFFFFUL;
     last_outside_temp = -999;
     last_fuel_level = -999;
@@ -221,6 +222,7 @@ void DisplayManager::fillDemoData(VehicleData &data)
     data.low_beam_on = false;
     data.raw_dimming_level = 0;
     data.dimming_level = 100;
+    data.cruise_main_switch_on = true;
 
     // Doors: staggered 2-second open windows within an 8 s cycle
     if (millis() < 5000UL)
@@ -1673,9 +1675,11 @@ void DisplayManager::drawCruiseControl(VehicleData &data)
     // Bottom-left of the center area: cruise control speed
     float cruise_speed = data.cruise_set_speed;
     int cruise_status = data.cruise_control_status;
+    bool cruiseMainSwitchOn = data.cruise_main_switch_on;
     bool cruiseEnabled = (cruise_status != 0);
     bool needsRedraw = (fabsf(cruise_speed - last_cruise_speed) > 0.1f) ||
-                       (cruise_status != last_cruise_status);
+                       (cruise_status != last_cruise_status) ||
+                       (cruiseMainSwitchOn != last_cruise_main_switch_on);
 
     if (needsRedraw)
     {
@@ -1689,6 +1693,14 @@ void DisplayManager::drawCruiseControl(VehicleData &data)
         const int textBaseline = 366;
 
         tft.fillRect(slotX, slotY, slotW, slotH, COLOR_BG);
+
+        if (!cruiseMainSwitchOn)
+        {
+            last_cruise_speed = cruise_speed;
+            last_cruise_status = cruise_status;
+            last_cruise_main_switch_on = cruiseMainSwitchOn;
+            return;
+        }
 
         uint16_t fg = cruiseEnabled ? COLOR_TEXT_PRIMARY : COLOR_DISABLED;
 
@@ -1719,6 +1731,7 @@ void DisplayManager::drawCruiseControl(VehicleData &data)
 
         last_cruise_speed = cruise_speed;
         last_cruise_status = cruise_status;
+        last_cruise_main_switch_on = cruiseMainSwitchOn;
     }
 }
 
