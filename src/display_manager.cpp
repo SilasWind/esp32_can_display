@@ -1673,6 +1673,23 @@ void DisplayManager::drawOutsideTemp(VehicleData &data)
 void DisplayManager::drawCruiseControl(VehicleData &data)
 {
     // Bottom-left of the center area: cruise control speed
+    const int slotX = 12;
+    const int slotY = 336;
+    const int slotW = 180;
+    const int slotH = 42;
+
+    if (getCenterPage() != CenterPage::Speed)
+    {
+        if (last_cruise_speed != -999 || last_cruise_status != -1 || last_cruise_main_switch_on)
+        {
+            tft.fillRect(slotX, slotY, slotW, slotH, COLOR_BG);
+            last_cruise_speed = -999;
+            last_cruise_status = -1;
+            last_cruise_main_switch_on = false;
+        }
+        return;
+    }
+
     float cruise_speed = data.cruise_set_speed;
     int cruise_status = data.cruise_control_status;
     bool cruiseMainSwitchOn = data.cruise_main_switch_on;
@@ -1683,13 +1700,9 @@ void DisplayManager::drawCruiseControl(VehicleData &data)
 
     if (needsRedraw)
     {
-        const int slotX = 12;
-        const int slotY = 336;
-        const int slotW = 170;
-        const int slotH = 42;
         const int iconX = 18;
         const int iconBaseline = 367;
-        const int textX = 50;
+        const int textX = cruise_speed >= 100 ? 55 : 50;
         const int textBaseline = 366;
 
         tft.fillRect(slotX, slotY, slotW, slotH, COLOR_BG);

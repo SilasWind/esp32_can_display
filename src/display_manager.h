@@ -32,7 +32,7 @@ public:
 private:
     // ===== Theme =====
     // Color values in RGB565
-    static constexpr uint16_t COLOR_BG = 0x1927; // #1b2536
+    static constexpr uint16_t COLOR_BG = 0x00a7; // #02163d
     static constexpr uint16_t COLOR_TEXT_PRIMARY = TFT_WHITE;
     static constexpr uint16_t COLOR_TEXT_MUTED = TFT_DARKGREY;
     static constexpr uint16_t COLOR_DIVIDER = TFT_LIGHTGREY;
