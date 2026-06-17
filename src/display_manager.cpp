@@ -1678,18 +1678,6 @@ void DisplayManager::drawCruiseControl(VehicleData &data)
     const int slotW = 180;
     const int slotH = 42;
 
-    if (getCenterPage() != CenterPage::Speed)
-    {
-        if (last_cruise_speed != -999 || last_cruise_status != -1 || last_cruise_main_switch_on)
-        {
-            tft.fillRect(slotX, slotY, slotW, slotH, COLOR_BG);
-            last_cruise_speed = -999;
-            last_cruise_status = -1;
-            last_cruise_main_switch_on = false;
-        }
-        return;
-    }
-
     float cruise_speed = data.cruise_set_speed;
     int cruise_status = data.cruise_control_status;
     bool cruiseMainSwitchOn = data.cruise_main_switch_on;
@@ -1707,7 +1695,7 @@ void DisplayManager::drawCruiseControl(VehicleData &data)
 
         tft.fillRect(slotX, slotY, slotW, slotH, COLOR_BG);
 
-        if (!cruiseMainSwitchOn)
+        if (!cruiseMainSwitchOn || cruise_speed <= 0.5f)
         {
             last_cruise_speed = cruise_speed;
             last_cruise_status = cruise_status;
@@ -1727,19 +1715,13 @@ void DisplayManager::drawCruiseControl(VehicleData &data)
         cruisePrint.setTextColor(fg, COLOR_BG);
 
         char cruiseStr[16];
-        if (cruise_speed <= 0.5f)
+        float multiplier = 1.075f;
+        if (data.speed > 5.0f)
         {
-            sprintf(cruiseStr, " --");
+            multiplier = data.displayed_speed / data.speed;
         }
-        else
-        {
-            float multiplier = 1.075f;
-            if (data.speed > 5.0f)
-            {
-                multiplier = data.displayed_speed / data.speed;
-            }
-            sprintf(cruiseStr, "%3.0f km/h", cruise_speed * multiplier);
-        }
+        sprintf(cruiseStr, "%3.0f", cruise_speed * multiplier);
+
         cruisePrint.print(cruiseStr);
 
         last_cruise_speed = cruise_speed;
