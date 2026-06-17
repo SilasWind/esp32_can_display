@@ -145,11 +145,10 @@ private:
     bool last_text_warning_shown;                                  // was overlay drawn last frame
     int lastDrawnTwqHead;                                          // twqHead value when overlay was last drawn
 
-    // Notification log — persistent history of every warning ever enqueued
+    // Active notifications shown on the notifications screen
     static constexpr uint8_t NOTIF_LOG_SIZE = 16;
-    char notifLog[NOTIF_LOG_SIZE][48]; // ring buffer; newest = (notifLogHead-1) mod NOTIF_LOG_SIZE
-    uint8_t notifLogHead;              // next write position
-    uint8_t notifLogCount;             // number of valid entries (max NOTIF_LOG_SIZE)
+    char notifLog[NOTIF_LOG_SIZE][48]; // active notifications, oldest to newest
+    uint8_t notifLogCount;             // number of active entries (max NOTIF_LOG_SIZE)
 
     // Notifications screen state
     bool notificationsActive;

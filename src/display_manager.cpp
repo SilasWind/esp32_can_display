@@ -115,7 +115,6 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
     lastDrawnTwqHead = -1;
 
     // Notification log
-    notifLogHead = 0;
     notifLogCount = 0;
 
     // Notifications screen
@@ -1287,40 +1286,138 @@ void DisplayManager::drawCenterData(VehicleData &data)
 
 void DisplayManager::checkTextWarnings(VehicleData &data)
 {
-    // Enqueue a message: always add to persistent notification log, and add to the
-    // auto-dismiss overlay queue if there is room.
-    auto enqueue = [&](char icon, bool warnColor, const char *msg)
+    auto buildNotification = [&](char *buf, char icon, bool warnColor, const char *msg)
     {
-        // Build prefixed message: sentinel \x01 + icon_char + color_flag + text
-        // Use memcpy (not strncpy) because the color_flag byte may be '\x00' for
-        // non-critical messages, which would cause strncpy to stop early.
-        char buf[48];
         buf[0] = '\x01';
         buf[1] = icon;
         buf[2] = warnColor ? '\x01' : '\x00';
         strncpy(buf + 3, msg, 44);
         buf[47] = '\0';
+    };
 
-        // Persistent log keeps only unique messages; compare the full fixed-size
-        // buffer because non-warning entries store a '\0' color flag in byte 2.
-        bool alreadyLogged = false;
+    auto syncActiveNotification = [&](char icon, bool warnColor, const char *msg, bool active)
+    {
+        char buf[48];
+        buildNotification(buf, icon, warnColor, msg);
+
+        int foundIndex = -1;
         for (uint8_t i = 0; i < notifLogCount; i++)
         {
-            uint8_t physIndex = (uint8_t)((notifLogHead + NOTIF_LOG_SIZE - notifLogCount + i) % NOTIF_LOG_SIZE);
-            if (memcmp(notifLog[physIndex], buf, sizeof(buf)) == 0)
+            if (memcmp(notifLog[i], buf, sizeof(buf)) == 0)
             {
-                alreadyLogged = true;
+                foundIndex = i;
                 break;
             }
         }
 
-        if (!alreadyLogged)
+        if (active)
         {
-            memcpy(notifLog[notifLogHead], buf, sizeof(buf));
-            notifLogHead = (notifLogHead + 1) % NOTIF_LOG_SIZE;
-            if (notifLogCount < NOTIF_LOG_SIZE)
-                notifLogCount++;
+            if (foundIndex >= 0)
+                return;
+
+            if (notifLogCount == NOTIF_LOG_SIZE)
+            {
+                memmove(notifLog, notifLog + 1, (NOTIF_LOG_SIZE - 1) * sizeof(notifLog[0]));
+                notifLogCount--;
+            }
+
+            memcpy(notifLog[notifLogCount], buf, sizeof(buf));
+            notifLogCount++;
+            lastNotifViewIndex = -1;
+            return;
         }
+
+        if (foundIndex < 0)
+            return;
+
+        if ((uint8_t)foundIndex < notifLogCount - 1)
+        {
+            memmove(notifLog[foundIndex], notifLog[foundIndex + 1],
+                    (notifLogCount - foundIndex - 1) * sizeof(notifLog[0]));
+        }
+        notifLogCount--;
+
+        if (notifLogCount == 0)
+        {
+            notifViewIndex = 0;
+        }
+        else if (notifViewIndex >= notifLogCount)
+        {
+            notifViewIndex = notifLogCount - 1;
+        }
+
+        lastNotifViewIndex = -1;
+    };
+
+    auto syncLowFuelNotification = [&](float distanceToEmpty, bool active)
+    {
+        const char *lowFuelPrefix = "Bitte tanken.\nReichweite:";
+        int foundIndex = -1;
+        for (uint8_t i = 0; i < notifLogCount; i++)
+        {
+            if (notifLog[i][0] == '\x01' && notifLog[i][1] == 0x21 && notifLog[i][2] == '\x00' &&
+                strncmp(notifLog[i] + 3, lowFuelPrefix, strlen(lowFuelPrefix)) == 0)
+            {
+                foundIndex = i;
+                break;
+            }
+        }
+
+        if (!active)
+        {
+            if (foundIndex < 0)
+                return;
+
+            if ((uint8_t)foundIndex < notifLogCount - 1)
+            {
+                memmove(notifLog[foundIndex], notifLog[foundIndex + 1],
+                        (notifLogCount - foundIndex - 1) * sizeof(notifLog[0]));
+            }
+            notifLogCount--;
+            if (notifLogCount == 0)
+            {
+                notifViewIndex = 0;
+            }
+            else if (notifViewIndex >= notifLogCount)
+            {
+                notifViewIndex = notifLogCount - 1;
+            }
+            lastNotifViewIndex = -1;
+            return;
+        }
+
+        char fuelMsg[48];
+        snprintf(fuelMsg, sizeof(fuelMsg), "Bitte tanken.\nReichweite: %.0f km.", distanceToEmpty);
+
+        char buf[48];
+        buildNotification(buf, 0x21, false, fuelMsg);
+
+        if (foundIndex >= 0)
+        {
+            if (memcmp(notifLog[foundIndex], buf, sizeof(buf)) != 0)
+            {
+                memcpy(notifLog[foundIndex], buf, sizeof(buf));
+                lastNotifViewIndex = -1;
+            }
+            return;
+        }
+
+        if (notifLogCount == NOTIF_LOG_SIZE)
+        {
+            memmove(notifLog, notifLog + 1, (NOTIF_LOG_SIZE - 1) * sizeof(notifLog[0]));
+            notifLogCount--;
+        }
+
+        memcpy(notifLog[notifLogCount], buf, sizeof(buf));
+        notifLogCount++;
+        lastNotifViewIndex = -1;
+    };
+
+    // Enqueue a message for the auto-dismiss overlay if there is room.
+    auto enqueue = [&](char icon, bool warnColor, const char *msg)
+    {
+        char buf[48];
+        buildNotification(buf, icon, warnColor, msg);
 
         // Auto-dismiss overlay queue
         if (twqCount < TEXT_WARNING_QUEUE_SIZE)
@@ -1367,7 +1464,7 @@ void DisplayManager::checkTextWarnings(VehicleData &data)
     if (driver_seatbelt_warning && !prev_driver_seatbelt_warning)
         enqueue(0x33, false, "Bitte Gurt anlegen!");
     if (passenger_seatbelt_warning && !prev_passenger_seatbelt_warning)
-        enqueue(0x33, false, "Bitte Gurt anlegen!");
+        enqueue(0x33, false, "Beifahrer\nbitte Gurt anlegen!");
     if (brake_fault_warning && !prev_brake_fault_warning)
         enqueue(0x28, true, "STOP!\nBremsstörung");
     if (handbrake_moving_warning && !prev_handbrake_moving_warning)
@@ -1424,6 +1521,42 @@ void DisplayManager::checkTextWarnings(VehicleData &data)
         enqueue(0x31, false, "Rücklicht\nrechts defekt.");
     if (data.warning_light_rr_indicator && !prev_light_rr_indicator)
         enqueue(0x31, false, "Blinker hinten rechts\ndefekt.");
+
+    syncActiveNotification(0x26, true, "STOP!\nÖldruck zu niedrig!", data.warning_oil_pressure);
+    syncActiveNotification(0x22, true, "STOP!\nKühlmittelstand prüfen!", data.warning_coolant);
+    syncActiveNotification(0x2B, true, "STOP!\nMotor überhitzt!", coolant_overheat);
+    syncLowFuelNotification(data.distance_to_empty, data.warning_low_fuel);
+    syncActiveNotification(0x2E, false, "Waschwasser\nnachfüllen.", data.warning_washer_fluid);
+    syncActiveNotification(0x21, false, "Tankdeckel prüfen.", data.warning_tde_text);
+    syncActiveNotification(0x2C, false, "Motorstörung.", motortext_combined);
+    syncActiveNotification(0x2C, false, "Störung im\nKraftstoffsystem.", data.warning_motortext3);
+    syncActiveNotification(0x32, false, "Airbag deaktiviert!", data.warning_airbag_deactivated);
+    syncActiveNotification(0x32, false, "Airbag Fehler!", data.warning_airbag_fault);
+    syncActiveNotification(0x33, false, "Bitte Gurt anlegen!", driver_seatbelt_warning);
+    syncActiveNotification(0x33, false, "Beifahrer bitte\nGurt anlegen!", passenger_seatbelt_warning);
+    syncActiveNotification(0x28, true, "STOP!\nBremsstörung", brake_fault_warning);
+    syncActiveNotification(0x28, false, "Handbremse\nangezogen!", handbrake_moving_warning);
+    syncActiveNotification(0x31, false, "Anhänger: Bremslicht\ndefekt.", data.warning_trailer_bl);
+    syncActiveNotification(0x31, false, "Anhänger: Nebelschluss-\nleuchte defekt.", data.warning_trailer_nsl);
+    syncActiveNotification(0x31, false, "Anhänger: Rückfahrlicht\ndefekt.", data.warning_trailer_rfl);
+    syncActiveNotification(0x31, false, "Anhänger: Blinker\nrechts defekt.", data.warning_trailer_blinker_r);
+    syncActiveNotification(0x31, false, "Anhänger: Licht\nrechts defekt.", data.warning_trailer_licht_r);
+    syncActiveNotification(0x31, false, "Anhänger: Blinker\nlinks defekt.", data.warning_trailer_blinker_l);
+    syncActiveNotification(0x31, false, "Anhänger: Licht\nlinks defekt.", data.warning_trailer_licht_l);
+    syncActiveNotification(0x31, false, "Fernlicht links\ndefekt.", data.warning_light_fl_high_beam);
+    syncActiveNotification(0x31, false, "Abblendlicht\nlinks defekt.", data.warning_light_fl_low_beam);
+    syncActiveNotification(0x31, false, "Blinker vorne links\ndefekt.", data.warning_light_fl_indicator);
+    syncActiveNotification(0x31, false, "Fernlicht rechts\ndefekt.", data.warning_light_fr_high_beam);
+    syncActiveNotification(0x31, false, "Abblendlicht \nrechts defekt.", data.warning_light_fr_low_beam);
+    syncActiveNotification(0x31, false, "Blinker vorne rechts\ndefekt.", data.warning_light_fr_indicator);
+    syncActiveNotification(0x31, false, "Nebelschlusslicht\nlinks defekt.", data.warning_light_rl_fog);
+    syncActiveNotification(0x31, false, "Bremslicht\nlinks defekt.", data.warning_light_rl_brake);
+    syncActiveNotification(0x31, false, "Rücklicht\nlinks defekt.", data.warning_light_rl_tail);
+    syncActiveNotification(0x31, false, "Blinker hinten links\ndefekt.", data.warning_light_rl_indicator);
+    syncActiveNotification(0x31, false, "Rückfahrlicht\nrechts defekt.", data.warning_light_rr_reverse);
+    syncActiveNotification(0x31, false, "Bremslicht\nrechts defekt.", data.warning_light_rr_brake);
+    syncActiveNotification(0x31, false, "Rücklicht\nrechts defekt.", data.warning_light_rr_tail);
+    syncActiveNotification(0x31, false, "Blinker hinten rechts\ndefekt.", data.warning_light_rr_indicator);
 
     prev_tde_text = data.warning_tde_text;
     prev_motortext_combined = motortext_combined;
@@ -1563,8 +1696,8 @@ void DisplayManager::drawNotificationsScreen()
         return;
     }
 
-    // Resolve physical index: 0 = newest, stored at (notifLogHead - 1) mod NOTIF_LOG_SIZE
-    uint8_t physIndex = (uint8_t)((notifLogHead + NOTIF_LOG_SIZE - 1 - notifViewIndex) % NOTIF_LOG_SIZE);
+    // Resolve linear index: 0 = newest, notifLogCount - 1 = oldest
+    uint8_t physIndex = (uint8_t)(notifLogCount - 1 - notifViewIndex);
     const char *message = notifLog[physIndex];
 
     // Parse icon prefix: \x01 + icon_char + color_flag + text
