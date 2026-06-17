@@ -130,6 +130,12 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
     prev_warning_low_fuel = false;
     prev_warning_washer_fluid = false;
     prev_coolant_overheat = false;
+    prev_airbag_deactivated = false;
+    prev_airbag_fault = false;
+    prev_driver_seatbelt_warning = false;
+    prev_passenger_seatbelt_warning = false;
+    prev_brake_fault_warning = false;
+    prev_handbrake_moving_warning = false;
     prev_trailer_bl = false;
     prev_trailer_nsl = false;
     prev_trailer_rfl = false;
@@ -331,6 +337,12 @@ void DisplayManager::fillDemoData(VehicleData &data)
     data.warning_motortext1 = false;
     data.warning_motortext2 = false;
     data.warning_motortext3 = false;
+    data.warning_airbag_deactivated = false;
+    data.warning_airbag_fault = false;
+    data.seatbelt_driver_fastened = true;
+    data.seatbelt_passenger_fastened = true;
+    data.passenger_seat_occupied = false;
+    data.warning_handbrake = false;
     data.warning_trailer_bl = false;
     data.warning_trailer_nsl = false;
     data.warning_trailer_rfl = false;
@@ -1325,6 +1337,12 @@ void DisplayManager::checkTextWarnings(VehicleData &data)
 
     // Detect rising edges and enqueue the matching message
     bool motortext_combined = data.warning_motortext1 || data.warning_motortext2;
+    bool driver_seatbelt_warning = !data.seatbelt_driver_fastened && data.speed > 20.0f;
+    bool passenger_seatbelt_warning = data.passenger_seat_occupied &&
+                                      !data.seatbelt_passenger_fastened &&
+                                      data.speed > 20.0f;
+    bool brake_fault_warning = (data.warning_brake == 1 || data.warning_brake == 3);
+    bool handbrake_moving_warning = data.warning_handbrake && data.speed > 5.0f;
 
     // Icon warnings (top bar)
     bool coolant_overheat = (data.coolant_temp > 110.0f);
@@ -1342,6 +1360,18 @@ void DisplayManager::checkTextWarnings(VehicleData &data)
     }
     if (data.warning_washer_fluid && !prev_warning_washer_fluid)
         enqueue(0x2E, false, "Waschwasser\nnachfüllen.");
+    if (data.warning_airbag_deactivated && !prev_airbag_deactivated)
+        enqueue(0x32, false, "Airbag deaktiviert!");
+    if (data.warning_airbag_fault && !prev_airbag_fault)
+        enqueue(0x32, false, "Airbag Fehler!");
+    if (driver_seatbelt_warning && !prev_driver_seatbelt_warning)
+        enqueue(0x33, false, "Bitte Gurt anlegen!");
+    if (passenger_seatbelt_warning && !prev_passenger_seatbelt_warning)
+        enqueue(0x33, false, "Bitte Gurt anlegen!");
+    if (brake_fault_warning && !prev_brake_fault_warning)
+        enqueue(0x28, true, "STOP!\nBremsstörung");
+    if (handbrake_moving_warning && !prev_handbrake_moving_warning)
+        enqueue(0x28, false, "Handbremse\nangezogen!");
     if (data.warning_tde_text && !prev_tde_text)
         enqueue(0x21, false, "Tankdeckel prüfen.");
     if (motortext_combined && !prev_motortext_combined)
@@ -1403,6 +1433,12 @@ void DisplayManager::checkTextWarnings(VehicleData &data)
     prev_warning_low_fuel = data.warning_low_fuel;
     prev_warning_washer_fluid = data.warning_washer_fluid;
     prev_coolant_overheat = coolant_overheat;
+    prev_airbag_deactivated = data.warning_airbag_deactivated;
+    prev_airbag_fault = data.warning_airbag_fault;
+    prev_driver_seatbelt_warning = driver_seatbelt_warning;
+    prev_passenger_seatbelt_warning = passenger_seatbelt_warning;
+    prev_brake_fault_warning = brake_fault_warning;
+    prev_handbrake_moving_warning = handbrake_moving_warning;
     prev_trailer_bl = data.warning_trailer_bl;
     prev_trailer_nsl = data.warning_trailer_nsl;
     prev_trailer_rfl = data.warning_trailer_rfl;

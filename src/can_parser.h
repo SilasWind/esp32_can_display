@@ -49,6 +49,13 @@ struct VehicleData
     bool warning_coolant;      // Kuehlmittelmangel (bit 4)
     uint8_t warning_brake;     // Bremsinfo (bits 8-9, 2-bit value)
 
+    // Airbag_1 (0x050) warning and seat-belt signals
+    bool warning_airbag_deactivated;  // Airbag_deaktiviert (bit 9)
+    bool warning_airbag_fault;        // Fehlerspeichereintrag (bit 19)
+    bool seatbelt_driver_fastened;    // Gurtschalter_Fahrer (bit 12)
+    bool seatbelt_passenger_fastened; // Gurtschalter_Beifahrer (bit 14)
+    bool passenger_seat_occupied;     // Frei_Airbag_1_2 (bit 18)
+
     // Distance to empty calculation
     float long_term_avg_consumption; // Long-term average consumption (l/100km)
     float distance_to_empty;         // Calculated distance to empty (km)
@@ -72,6 +79,7 @@ struct VehicleData
 
     // Washer fluid warning from Kombi_k1 (0x621)
     bool warning_washer_fluid; // KO1_WaschWasser (washer fluid warning)
+    bool warning_handbrake;    // KO1_Handbremse (handbrake engaged)
 
     // Light fault signals from mAnhaenger_1 (0x595)
     bool warning_trailer_bl;        // AG1_BL_def (bit 0): brake light defective
@@ -151,6 +159,7 @@ private:
     // Parsing functions for DBC signals
     void parseRPMMessage(twai_message_t &msg);            // Motor_1 (0x280)
     void parseFuelMessage(twai_message_t &msg);           // Motor_5 (0x480)
+    void parseAirbagMessage(twai_message_t &msg);         // Airbag_1 (0x050)
     void parseSpeedMessage(twai_message_t &msg);          // Kombi_1 (0x320)
     void parseCoolantTempMessage(twai_message_t &msg);    // Motor_2 (0x288)
     void parseDoorStatusMessage(twai_message_t &msg);     // BSG_Kombi (0x470)

@@ -166,6 +166,12 @@ private:
     bool prev_warning_low_fuel;
     bool prev_warning_washer_fluid;
     bool prev_coolant_overheat;
+    bool prev_airbag_deactivated;
+    bool prev_airbag_fault;
+    bool prev_driver_seatbelt_warning;
+    bool prev_passenger_seatbelt_warning;
+    bool prev_brake_fault_warning;
+    bool prev_handbrake_moving_warning;
     // Trailer light fault edge-detection
     bool prev_trailer_bl;
     bool prev_trailer_nsl;

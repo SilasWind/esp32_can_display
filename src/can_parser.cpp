@@ -11,6 +11,7 @@
 #define NETWORK_SYNC_TIMEOUT 5000
 
 // Message IDs (hex)
+#define AIRBAG_1_ID 0x050     // 80 decimal, Airbag_1: airbag and seatbelt status
 #define MOTOR_1_ID 0x280      // 640 decimal, Motor_1: Engine RPM
 #define MOTOR_5_ID 0x480      // 1152 decimal, Motor_5: Fuel consumption, overflow, etc.
 #define KOMBI_1_ID 0x320      // 800 decimal, Kombi_1: Speed, fuel level
@@ -65,8 +66,14 @@ CANParser::CANParser()
     data.steering_button = 0;
     data.ignition_on = false;
     data.oil_temp = 0;
+    data.warning_airbag_deactivated = false;
+    data.warning_airbag_fault = false;
+    data.seatbelt_driver_fastened = true;
+    data.seatbelt_passenger_fastened = true;
+    data.passenger_seat_occupied = false;
     data.low_beam_on = false;
     data.warning_washer_fluid = false;
+    data.warning_handbrake = false;
     data.warning_tde_text = false;
     data.warning_motortext1 = false;
     data.warning_motortext2 = false;
@@ -295,6 +302,9 @@ void CANParser::update()
 
         switch (message.identifier)
         {
+        case AIRBAG_1_ID: // Airbag_1 (0x050): Airbag and seatbelt status
+            parseAirbagMessage(message);
+            break;
         case MOTOR_1_ID: // Motor_1 (0x280): Engine RPM
             parseRPMMessage(message);
             break;
@@ -455,6 +465,21 @@ void CANParser::parseRPMMessage(twai_message_t &msg)
     // Motordrehzahl: Engine RPM, bits 16-31 (16-bit, little-endian), scale 0.25
     uint16_t raw_rpm = msg.data[2] | (msg.data[3] << 8);
     data.rpm = raw_rpm * 0.25; // RPM (U/min)
+}
+
+void CANParser::parseAirbagMessage(twai_message_t &msg)
+{
+    // Airbag_1 (0x050) signals from vw_pq.dbc:
+    // Airbag_deaktiviert: bit 9 (byte 1, bit 1)
+    // Gurtschalter_Fahrer: bit 12 (byte 1, bit 4)
+    // Gurtschalter_Beifahrer: bit 14 (byte 1, bit 6)
+    // Frei_Airbag_1_2: bit 18 (byte 2, bit 2)
+    // Fehlerspeichereintrag: bit 19 (byte 2, bit 3)
+    data.warning_airbag_deactivated = (msg.data[1] >> 1) & 0x01;
+    data.seatbelt_driver_fastened = (msg.data[1] >> 4) & 0x01;
+    data.seatbelt_passenger_fastened = (msg.data[1] >> 6) & 0x01;
+    data.passenger_seat_occupied = (msg.data[2] >> 2) & 0x01;
+    data.warning_airbag_fault = (msg.data[2] >> 3) & 0x01;
 }
 
 void CANParser::parseFuelMessage(twai_message_t &msg)
@@ -756,6 +781,10 @@ void CANParser::parseWasherFluidMessage(twai_message_t &msg)
     // KO1_WaschWasser: 2|1@1+ (1,0) [0|1]
     // Bit 2 (byte 0, bit 2)
     data.warning_washer_fluid = (msg.data[0] >> 2) & 0x01;
+
+    // KO1_Handbremse: 5|1@1+ (1,0) [0|1]
+    // Bit 5 (byte 0, bit 5)
+    data.warning_handbrake = (msg.data[0] >> 5) & 0x01;
 }
 
 void CANParser::parseTrailerMessage(twai_message_t &msg)
