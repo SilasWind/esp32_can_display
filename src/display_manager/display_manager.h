@@ -219,6 +219,12 @@ private:
     // Menu functions
     void drawMenu();
     void clearScreen();
+    void clearCenterContentArea();
+    void resetDisplayRedrawState();
+    void resetWarningRedrawState();
+    void resetCenterContentRedrawState();
+    void resetDoorVisualizationTracking();
+    void forceDoorVisualizationRedraw(const VehicleData &data);
 
     // Display mode management
     DisplayMode determineDisplayMode(VehicleData &data);

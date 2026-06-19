@@ -272,11 +272,10 @@ void DisplayManager::update(VehicleData &data)
                 // Overlay is active: only draw when the message changes
                 if (!last_text_warning_shown || lastDrawnTwqHead != (int)twqHead)
                 {
-                    tft.fillRect(0, 71, 320, 313, COLOR_BG);
+                    clearCenterContentArea();
                     lastDrawnTwqHead = (int)twqHead;
                     last_text_warning_shown = true;
-                    last_cruise_speed = -999;
-                    last_cruise_status = -1;
+                    resetCenterContentRedrawState();
                     drawTextWarningOverlay(textWarningQueue[twqHead]);
                 }
             }
@@ -285,19 +284,11 @@ void DisplayManager::update(VehicleData &data)
                 // Text warning just ended — clear and force redraw of what was behind it
                 if (last_text_warning_shown)
                 {
-                    tft.fillRect(0, 71, 320, 313, COLOR_BG);
+                    clearCenterContentArea();
                     last_text_warning_shown = false;
                     lastDrawnTwqHead = -1;
-                    last_cruise_speed = -999;
-                    last_cruise_status = -1;
-                    last_car_visualization_shown = false;
-                    last_center_mode = -1;
-                    last_door_driver = false;
-                    last_door_passenger = false;
-                    last_door_rear_left = false;
-                    last_door_rear_right = false;
-                    last_door_hood = false;
-                    last_door_trunk = false;
+                    resetCenterContentRedrawState();
+                    resetDoorVisualizationTracking();
                 }
 
                 // Normal center display: door visualization or center data
@@ -322,9 +313,8 @@ void DisplayManager::update(VehicleData &data)
                     // Only clear center area when transitioning from center data to car visualization
                     if (!last_car_visualization_shown)
                     {
-                        tft.fillRect(0, 71, 320, 313, COLOR_BG);
-                        last_cruise_speed = -999;
-                        last_cruise_status = -1;
+                        clearCenterContentArea();
+                        resetCenterContentRedrawState();
                         last_car_visualization_shown = true;
                     }
                     drawCarVisualization(data);
@@ -334,19 +324,9 @@ void DisplayManager::update(VehicleData &data)
                     // Clear car visualization area if it was shown last frame
                     if (last_car_visualization_shown)
                     {
-                        tft.fillRect(0, 71, 320, 313, COLOR_BG);
-                        last_car_visualization_shown = false;
-                        // Force redraw of center data
-                        last_center_mode = -1;
-                        last_cruise_speed = -999;
-                        last_cruise_status = -1;
-                        // Reset door tracking so next door open is detected as a change
-                        last_door_driver = false;
-                        last_door_passenger = false;
-                        last_door_rear_left = false;
-                        last_door_rear_right = false;
-                        last_door_hood = false;
-                        last_door_trunk = false;
+                        clearCenterContentArea();
+                        resetCenterContentRedrawState();
+                        resetDoorVisualizationTracking();
                     }
                     drawCenterData(data);
                     drawCruiseControl(data);
@@ -406,35 +386,8 @@ void DisplayManager::updateDisplayMode(VehicleData &data)
             clearScreen();
             drawStaticElements();
 
-            // Reset all last values to force redraw
-            last_center_value = -999;
-            last_center_mode = -1;
-            last_trip_distance = -999;
-            last_trip_cursor_x = -1;
-            last_cruise_speed = -999;
-            last_cruise_status = -1;
-            last_odometer = 0xFFFFFFFFUL;
-            last_outside_temp = -999;
-            last_fuel_level = -999;
-            last_dte_valid = false;
-            last_hours = -1;
-            last_minutes = -1;
-            last_door_open = false;
-            last_average_speed = -999;
-            last_time_driven = 0;
-            last_coolant_temp = -999;
-            last_oil_temp = -999;
-            last_instant_consumption = -999;
-            last_average_consumption = -999;
-
-            // Reset door tracking to force car visualization redraw
-            last_door_driver = !data.door_driver;
-            last_door_passenger = !data.door_passenger;
-            last_door_rear_left = !data.door_rear_left;
-            last_door_rear_right = !data.door_rear_right;
-            last_door_hood = !data.door_hood;
-            last_door_trunk = !data.door_trunk;
-            last_car_visualization_shown = false;
+            resetDisplayRedrawState();
+            forceDoorVisualizationRedraw(data);
         }
     }
 }
@@ -442,6 +395,69 @@ void DisplayManager::updateDisplayMode(VehicleData &data)
 void DisplayManager::clearScreen()
 {
     tft.fillScreen(COLOR_BG);
+}
+
+void DisplayManager::clearCenterContentArea()
+{
+    tft.fillRect(0, 71, 320, 313, COLOR_BG);
+}
+
+void DisplayManager::resetDisplayRedrawState()
+{
+    last_center_value = -999;
+    last_center_mode = -1;
+    last_trip_distance = -999;
+    last_trip_cursor_x = -1;
+    last_cruise_speed = -999;
+    last_cruise_status = -1;
+    last_odometer = 0xFFFFFFFFUL;
+    last_outside_temp = -999;
+    last_fuel_level = -999;
+    last_dte_valid = false;
+    last_hours = -1;
+    last_minutes = -1;
+    last_door_open = false;
+    last_average_speed = -999;
+    last_time_driven = 0;
+    last_coolant_temp = -999;
+    last_oil_temp = -999;
+    last_instant_consumption = -999;
+    last_average_consumption = -999;
+}
+
+void DisplayManager::resetWarningRedrawState()
+{
+    lastWarningMask = 0xFF;
+    last_warning_brake = 255;
+}
+
+void DisplayManager::resetCenterContentRedrawState()
+{
+    last_center_mode = -1;
+    last_cruise_speed = -999;
+    last_cruise_status = -1;
+}
+
+void DisplayManager::resetDoorVisualizationTracking()
+{
+    last_door_driver = false;
+    last_door_passenger = false;
+    last_door_rear_left = false;
+    last_door_rear_right = false;
+    last_door_hood = false;
+    last_door_trunk = false;
+    last_car_visualization_shown = false;
+}
+
+void DisplayManager::forceDoorVisualizationRedraw(const VehicleData &data)
+{
+    last_door_driver = !data.door_driver;
+    last_door_passenger = !data.door_passenger;
+    last_door_rear_left = !data.door_rear_left;
+    last_door_rear_right = !data.door_rear_right;
+    last_door_hood = !data.door_hood;
+    last_door_trunk = !data.door_trunk;
+    last_car_visualization_shown = false;
 }
 
 void DisplayManager::setDebugMode(bool enabled)

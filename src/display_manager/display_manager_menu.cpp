@@ -64,25 +64,8 @@ void DisplayManager::toggleMenu()
         menuNeedsRedraw = true;
         clearScreen();
         drawStaticElements();
-        last_center_value = -999;
-        last_center_mode = -1;
-        last_trip_distance = -999;
-        last_trip_cursor_x = -1;
-        last_cruise_speed = -999;
-        last_cruise_status = -1;
-        last_odometer = 0xFFFFFFFFUL;
-        last_outside_temp = -999;
-        last_fuel_level = -999;
-        last_dte_valid = false;
-        last_hours = -1;
-        last_minutes = -1;
-        last_door_open = false;
-        lastWarningMask = 0xFF;
-        last_warning_brake = 255;
-        last_coolant_temp = -999;
-        last_oil_temp = -999;
-        last_instant_consumption = -999;
-        last_average_consumption = -999;
+        resetDisplayRedrawState();
+        resetWarningRedrawState();
     }
     else
     {

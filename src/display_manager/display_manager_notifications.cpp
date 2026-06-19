@@ -6,6 +6,49 @@
 #define ICONS32FONT &Icons32pt7b
 #define ROBOTO14FONT &__Roboto_Regular14pt8b
 
+namespace
+{
+    void clampNotificationViewIndex(uint8_t notifLogCount, uint8_t &notifViewIndex)
+    {
+        if (notifLogCount == 0)
+        {
+            notifViewIndex = 0;
+        }
+        else if (notifViewIndex >= notifLogCount)
+        {
+            notifViewIndex = notifLogCount - 1;
+        }
+    }
+
+    void removeNotificationAt(char notifLog[][48], uint8_t &notifLogCount, uint8_t &notifViewIndex,
+                              int &lastNotifViewIndex, int index)
+    {
+        if ((uint8_t)index < notifLogCount - 1)
+        {
+            memmove(notifLog[index], notifLog[index + 1],
+                    (notifLogCount - index - 1) * sizeof(notifLog[0]));
+        }
+
+        notifLogCount--;
+        clampNotificationViewIndex(notifLogCount, notifViewIndex);
+        lastNotifViewIndex = -1;
+    }
+
+    void appendNotification(char notifLog[][48], uint8_t capacity, uint8_t &notifLogCount,
+                            int &lastNotifViewIndex, const char *entry)
+    {
+        if (notifLogCount == capacity)
+        {
+            memmove(notifLog, notifLog + 1, (capacity - 1) * sizeof(notifLog[0]));
+            notifLogCount--;
+        }
+
+        memcpy(notifLog[notifLogCount], entry, 48);
+        notifLogCount++;
+        lastNotifViewIndex = -1;
+    }
+}
+
 void DisplayManager::checkTextWarnings(VehicleData &data)
 {
     auto buildNotification = [&](char *buf, char icon, bool warnColor, const char *msg)
@@ -37,38 +80,14 @@ void DisplayManager::checkTextWarnings(VehicleData &data)
             if (foundIndex >= 0)
                 return;
 
-            if (notifLogCount == NOTIF_LOG_SIZE)
-            {
-                memmove(notifLog, notifLog + 1, (NOTIF_LOG_SIZE - 1) * sizeof(notifLog[0]));
-                notifLogCount--;
-            }
-
-            memcpy(notifLog[notifLogCount], buf, sizeof(buf));
-            notifLogCount++;
-            lastNotifViewIndex = -1;
+            appendNotification(notifLog, NOTIF_LOG_SIZE, notifLogCount, lastNotifViewIndex, buf);
             return;
         }
 
         if (foundIndex < 0)
             return;
 
-        if ((uint8_t)foundIndex < notifLogCount - 1)
-        {
-            memmove(notifLog[foundIndex], notifLog[foundIndex + 1],
-                    (notifLogCount - foundIndex - 1) * sizeof(notifLog[0]));
-        }
-        notifLogCount--;
-
-        if (notifLogCount == 0)
-        {
-            notifViewIndex = 0;
-        }
-        else if (notifViewIndex >= notifLogCount)
-        {
-            notifViewIndex = notifLogCount - 1;
-        }
-
-        lastNotifViewIndex = -1;
+        removeNotificationAt(notifLog, notifLogCount, notifViewIndex, lastNotifViewIndex, foundIndex);
     };
 
     auto syncLowFuelNotification = [&](float distanceToEmpty, bool active)
@@ -90,21 +109,7 @@ void DisplayManager::checkTextWarnings(VehicleData &data)
             if (foundIndex < 0)
                 return;
 
-            if ((uint8_t)foundIndex < notifLogCount - 1)
-            {
-                memmove(notifLog[foundIndex], notifLog[foundIndex + 1],
-                        (notifLogCount - foundIndex - 1) * sizeof(notifLog[0]));
-            }
-            notifLogCount--;
-            if (notifLogCount == 0)
-            {
-                notifViewIndex = 0;
-            }
-            else if (notifViewIndex >= notifLogCount)
-            {
-                notifViewIndex = notifLogCount - 1;
-            }
-            lastNotifViewIndex = -1;
+            removeNotificationAt(notifLog, notifLogCount, notifViewIndex, lastNotifViewIndex, foundIndex);
             return;
         }
 
@@ -124,15 +129,7 @@ void DisplayManager::checkTextWarnings(VehicleData &data)
             return;
         }
 
-        if (notifLogCount == NOTIF_LOG_SIZE)
-        {
-            memmove(notifLog, notifLog + 1, (NOTIF_LOG_SIZE - 1) * sizeof(notifLog[0]));
-            notifLogCount--;
-        }
-
-        memcpy(notifLog[notifLogCount], buf, sizeof(buf));
-        notifLogCount++;
-        lastNotifViewIndex = -1;
+        appendNotification(notifLog, NOTIF_LOG_SIZE, notifLogCount, lastNotifViewIndex, buf);
     };
 
     auto enqueue = [&](char icon, bool warnColor, const char *msg)
@@ -469,11 +466,9 @@ void DisplayManager::dismissDoorVisualization()
                              (last_door_trunk ? 0x20 : 0);
         doorVisualizationDismissed = true;
 
-        tft.fillRect(0, 71, 320, 313, COLOR_BG);
-        last_car_visualization_shown = false;
-        last_center_mode = -1;
-        last_cruise_speed = -999;
-        last_cruise_status = -1;
+        clearCenterContentArea();
+        resetCenterContentRedrawState();
+        resetDoorVisualizationTracking();
     }
 }
 
