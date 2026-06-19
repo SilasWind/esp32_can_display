@@ -605,38 +605,6 @@ void CANParser::parseSteeringButtonMessage(twai_message_t &msg)
     data.steering_button = msg.data[0];
 }
 
-void CANParser::resetTrip(int tripNum)
-{
-    if (tripNum == 1)
-    {
-        // Reset Trip 1
-        data.trip1.distance = 0;
-        data.trip1.fuel_used = 0;
-        data.trip1.average_consumption = 0;
-        data.trip1.average_speed = 0;
-        data.trip1.time_driven = 0;
-        trip1_time_fractional = 0.0;
-        trip1_last_update = millis();
-        Serial.println("Trip 1 reset");
-    }
-    else if (tripNum == 2)
-    {
-        // Reset Trip 2
-        data.trip2.distance = 0;
-        data.trip2.fuel_used = 0;
-        data.trip2.average_consumption = 0;
-        data.trip2.average_speed = 0;
-        data.trip2.time_driven = 0;
-        trip2_time_fractional = 0.0;
-        trip2_last_update = millis();
-        Serial.println("Trip 2 reset");
-    }
-    else
-    {
-        Serial.printf("Invalid trip number: %d (must be 1 or 2)\n", tripNum);
-    }
-}
-
 void CANParser::parseDoorStatusMessage(twai_message_t &msg)
 {
     // BSG_Kombi (0x470) signals from vw_pq.dbc:
@@ -714,39 +682,6 @@ void CANParser::parseOdometerMessage(twai_message_t &msg)
         last_saved_odometer = data.odometer;
         last_odometer_save_time = now;
         Serial.printf("Odometer saved to NVS: %u km\n", data.odometer);
-    }
-}
-
-void CANParser::updateDistanceToEmpty()
-{
-    // Update long-term average consumption with exponential moving average
-    // Use Trip 2's average consumption (manual reset trip) for DTE calculation
-    // Only use average_consumption when it's valid (> 0 and reasonable)
-    if (data.trip2.average_consumption > 0.1 && data.trip2.average_consumption < 30.0)
-    {
-        // Gradually shift from assumed 6.7 l/100km to actual consumption
-        // Use slower smoothing for more stable DTE reading
-        const float alpha = 0.01; // Very slow update (1% new, 99% old)
-        data.long_term_avg_consumption = (alpha * data.trip2.average_consumption) +
-                                         ((1.0 - alpha) * data.long_term_avg_consumption);
-
-        if (data.consumption_samples < 1000)
-        {
-            data.consumption_samples++;
-        }
-    }
-
-    // Calculate distance to empty
-    // DTE = (current fuel / consumption per 100km) * 100
-    if (data.fuel_level > 0 && data.long_term_avg_consumption > 0)
-    {
-        data.distance_to_empty = (data.fuel_level / data.long_term_avg_consumption) * 100.0;
-        data.distance_to_empty_valid = true;
-    }
-    else
-    {
-        data.distance_to_empty = 0;
-        data.distance_to_empty_valid = false;
     }
 }
 
@@ -828,6 +763,71 @@ void CANParser::parseLichtFehlerMessage(twai_message_t &msg)
     data.warning_light_rr_brake = (msg.data[3] >> 2) & 0x01;     // Bit 2: Brake Light
     data.warning_light_rr_tail = (msg.data[3] >> 1) & 0x01;      // Bit 1: Tail/Driving Light
     data.warning_light_rr_indicator = (msg.data[3] >> 0) & 0x01; // Bit 0: Indicator
+}
+
+void CANParser::updateDistanceToEmpty()
+{
+    // Update long-term average consumption with exponential moving average
+    // Use Trip 2's average consumption (manual reset trip) for DTE calculation
+    // Only use average_consumption when it's valid (> 0 and reasonable)
+    if (data.trip2.average_consumption > 0.1 && data.trip2.average_consumption < 30.0)
+    {
+        // Gradually shift from assumed 6.7 l/100km to actual consumption
+        // Use slower smoothing for more stable DTE reading
+        const float alpha = 0.01; // Very slow update (1% new, 99% old)
+        data.long_term_avg_consumption = (alpha * data.trip2.average_consumption) +
+                                         ((1.0 - alpha) * data.long_term_avg_consumption);
+
+        if (data.consumption_samples < 1000)
+        {
+            data.consumption_samples++;
+        }
+    }
+
+    // Calculate distance to empty
+    // DTE = (current fuel / consumption per 100km) * 100
+    if (data.fuel_level > 0 && data.long_term_avg_consumption > 0)
+    {
+        data.distance_to_empty = (data.fuel_level / data.long_term_avg_consumption) * 100.0;
+        data.distance_to_empty_valid = true;
+    }
+    else
+    {
+        data.distance_to_empty = 0;
+        data.distance_to_empty_valid = false;
+    }
+}
+
+void CANParser::resetTrip(int tripNum)
+{
+    if (tripNum == 1)
+    {
+        // Reset Trip 1
+        data.trip1.distance = 0;
+        data.trip1.fuel_used = 0;
+        data.trip1.average_consumption = 0;
+        data.trip1.average_speed = 0;
+        data.trip1.time_driven = 0;
+        trip1_time_fractional = 0.0;
+        trip1_last_update = millis();
+        Serial.println("Trip 1 reset");
+    }
+    else if (tripNum == 2)
+    {
+        // Reset Trip 2
+        data.trip2.distance = 0;
+        data.trip2.fuel_used = 0;
+        data.trip2.average_consumption = 0;
+        data.trip2.average_speed = 0;
+        data.trip2.time_driven = 0;
+        trip2_time_fractional = 0.0;
+        trip2_last_update = millis();
+        Serial.println("Trip 2 reset");
+    }
+    else
+    {
+        Serial.printf("Invalid trip number: %d (must be 1 or 2)\n", tripNum);
+    }
 }
 
 void CANParser::enableLogging()

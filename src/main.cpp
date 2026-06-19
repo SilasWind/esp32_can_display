@@ -1,11 +1,11 @@
 #include <Arduino.h>
 #include "can_parser.h"
-#include "display_manager.h"
+#include "display_manager/display_manager.h"
 #include <esp_wifi.h>
 #include <esp_bt.h>
 
 // Debug mode - enables GPIO button fallback (for testing without car)
-// #define DEBUG_MODE
+#define DEBUG_MODE
 
 #ifdef DEBUG_MODE
 #include "button_manager.h"
