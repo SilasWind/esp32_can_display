@@ -72,7 +72,8 @@ struct VehicleData
     float rpm; // Motordrehzahl (U/min)
 
     // Oil temperature from Motor_7 (0x555)
-    float oil_temp; // MO7_Oeltemperatur (°C)
+    float oil_temp;                     // MO7_Oeltemperatur (°C)
+    bool warning_oil_temp_sensor_fault; // MO7_Fehler_Oel_Temp (bit 4): oil temperature sensor fault
 
     // Low beam status from Licht_1 (0x531)
     bool low_beam_on; // LIA_Abblendlicht (low beam on/off)

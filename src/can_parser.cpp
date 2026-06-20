@@ -66,6 +66,7 @@ CANParser::CANParser()
     data.steering_button = 0;
     data.ignition_on = false;
     data.oil_temp = 0;
+    data.warning_oil_temp_sensor_fault = false;
     data.warning_airbag_deactivated = false;
     data.warning_airbag_fault = false;
     data.seatbelt_driver_fastened = true;
@@ -697,8 +698,10 @@ void CANParser::parseOilTempMessage(twai_message_t &msg)
     // Motor_7 (0x555) signals from vw_pq.dbc:
     // MO7_Oeltemperatur: 56|8@1+ (1,-60) [-58|194] "Unit_DegreCelsi"
     // Bit 56, 8 bits (byte 7), scale 1, offset -60
+    // MO7_Fehler_Oel_Temp: bit 4 (byte 0, bit 4), 1 = oil temperature sensor fault
     uint8_t raw_temp = msg.data[7];
     data.oil_temp = raw_temp - 60; // °C
+    data.warning_oil_temp_sensor_fault = (msg.data[0] >> 4) & 0x01;
 }
 
 void CANParser::parseLowBeamMessage(twai_message_t &msg)

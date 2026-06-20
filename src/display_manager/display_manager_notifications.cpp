@@ -160,6 +160,8 @@ void DisplayManager::checkTextWarnings(VehicleData &data)
 
     if (data.warning_oil_pressure && !prev_warning_oil_pressure)
         enqueue(0x26, true, "STOP!\nÖldruck zu niedrig!");
+    if (data.warning_oil_temp_sensor_fault && !prev_warning_oil_temp_sensor_fault)
+        enqueue(0x26, false, "Ölsensor defekt.");
     if (data.warning_coolant && !prev_warning_coolant)
         enqueue(0x22, true, "STOP!\nKühlmittelstand prüfen!");
     if (coolantOverheat && !prev_coolant_overheat)
@@ -236,6 +238,7 @@ void DisplayManager::checkTextWarnings(VehicleData &data)
         enqueue(0x31, false, "Blinker hinten rechts\ndefekt.");
 
     syncActiveNotification(0x26, true, "STOP!\nÖldruck zu niedrig!", data.warning_oil_pressure);
+    syncActiveNotification(0x26, false, "Ölsensor defekt.", data.warning_oil_temp_sensor_fault);
     syncActiveNotification(0x22, true, "STOP!\nKühlmittelstand prüfen!", data.warning_coolant);
     syncActiveNotification(0x2B, true, "STOP!\nMotor überhitzt!", coolantOverheat);
     syncLowFuelNotification(data.distance_to_empty, data.warning_low_fuel);
@@ -275,6 +278,7 @@ void DisplayManager::checkTextWarnings(VehicleData &data)
     prev_motortext_combined = motortextCombined;
     prev_motortext3 = data.warning_motortext3;
     prev_warning_oil_pressure = data.warning_oil_pressure;
+    prev_warning_oil_temp_sensor_fault = data.warning_oil_temp_sensor_fault;
     prev_warning_coolant = data.warning_coolant;
     prev_warning_low_fuel = data.warning_low_fuel;
     prev_warning_washer_fluid = data.warning_washer_fluid;

@@ -82,6 +82,7 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
     prev_motortext_combined = false;
     prev_motortext3 = false;
     prev_warning_oil_pressure = false;
+    prev_warning_oil_temp_sensor_fault = false;
     prev_warning_coolant = false;
     prev_warning_low_fuel = false;
     prev_warning_washer_fluid = false;

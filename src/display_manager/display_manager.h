@@ -161,6 +161,7 @@ private:
     bool prev_motortext3;
     // Icon warning edge-detection (top-bar icons)
     bool prev_warning_oil_pressure;
+    bool prev_warning_oil_temp_sensor_fault;
     bool prev_warning_coolant;
     bool prev_warning_low_fuel;
     bool prev_warning_washer_fluid;
