@@ -10,6 +10,9 @@
 // If no CAN messages received for this duration, network is considered out of sync
 #define NETWORK_SYNC_TIMEOUT 5000
 
+// Delay before surfacing ignition-dependent warnings on the full display
+#define IGNITION_WARNING_DELAY_MS 10000
+
 // Message IDs (hex)
 #define AIRBAG_1_ID 0x050     // 80 decimal, Airbag_1: airbag and seatbelt status
 #define MOTOR_1_ID 0x280      // 640 decimal, Motor_1: Engine RPM
@@ -125,6 +128,7 @@ CANParser::CANParser()
 
     // Power optimization: default to normal message processing rate
     maxMessagesPerUpdate = 32; // Process up to 32 messages per update cycle
+    ignition_on_since = 0;
 }
 
 void CANParser::begin()
@@ -690,7 +694,18 @@ void CANParser::parseIgnitionMessage(twai_message_t &msg)
 {
     // mZAS_Status (0x2C3) signals from vw_pq.dbc:
     // ZS1_ZAS_Kl_15: bit 1 (byte 0, bit 1) - Ignition state
-    data.ignition_on = (msg.data[0] >> 1) & 0x01;
+    bool ignition_on = (msg.data[0] >> 1) & 0x01;
+
+    if (ignition_on && !data.ignition_on)
+    {
+        ignition_on_since = millis();
+    }
+    else if (!ignition_on)
+    {
+        ignition_on_since = 0;
+    }
+
+    data.ignition_on = ignition_on;
 }
 
 void CANParser::parseOilTempMessage(twai_message_t &msg)
@@ -701,7 +716,11 @@ void CANParser::parseOilTempMessage(twai_message_t &msg)
     // MO7_Fehler_Oel_Temp: bit 4 (byte 0, bit 4), 1 = oil temperature sensor fault
     uint8_t raw_temp = msg.data[7];
     data.oil_temp = raw_temp - 60; // °C
-    data.warning_oil_temp_sensor_fault = (msg.data[0] >> 4) & 0x01;
+
+    bool raw_sensor_fault = (msg.data[0] >> 4) & 0x01;
+    bool ignition_warning_window_elapsed = data.ignition_on &&
+                                           (millis() - ignition_on_since) > IGNITION_WARNING_DELAY_MS;
+    data.warning_oil_temp_sensor_fault = raw_sensor_fault && ignition_warning_window_elapsed;
 }
 
 void CANParser::parseLowBeamMessage(twai_message_t &msg)
