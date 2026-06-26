@@ -86,6 +86,8 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
     prev_warning_coolant = false;
     prev_warning_low_fuel = false;
     prev_warning_washer_fluid = false;
+    prev_warning_brake_fluid_high = false;
+    prev_warning_brake_pad_wear_high = false;
     prev_coolant_overheat = false;
     prev_airbag_deactivated = false;
     prev_airbag_fault = false;

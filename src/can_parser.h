@@ -44,10 +44,14 @@ struct VehicleData
     TripData trip2; // Manual reset only
 
     // Warning indicators from Kombi_1 (0x320)
-    bool warning_low_fuel;     // Tankwarnung (bit 23)
-    bool warning_oil_pressure; // Dynamische_Oeldruckwarnung (bit 3)
-    bool warning_coolant;      // Kuehlmittelmangel (bit 4)
-    uint8_t warning_brake;     // Bremsinfo (bits 8-9, 2-bit value)
+    bool warning_low_fuel;            // Tankwarnung (bit 23)
+    bool warning_oil_pressure;        // Dynamische_Oeldruckwarnung (bit 3)
+    bool warning_coolant;             // Kuehlmittelmangel (bit 4)
+    uint8_t warning_brake;            // Bremsinfo (bits 8-9, 2-bit value)
+    bool warning_brake_fluid_high;    // GPIO32 brake fluid warning input
+    bool warning_brake_pad_wear_high; // GPIO25 brake pad wear warning input
+    bool can_wake_line_high;          // GPIO33 CAN wake line state
+    float can_wake_voltage;           // GPIO33 wake line voltage after divider scaling (V)
 
     // Airbag_1 (0x050) warning and seat-belt signals
     bool warning_airbag_deactivated;  // Airbag_deaktiviert (bit 9)
@@ -147,6 +151,7 @@ private:
     // TWAI sync monitoring and recovery
     bool network_synced;
     unsigned long last_sync_check_time;
+    bool last_can_wake_line_state;
     void reinitializeTWAI();
 
     // CAN message logging

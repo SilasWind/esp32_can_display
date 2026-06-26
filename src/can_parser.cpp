@@ -5,6 +5,11 @@
 // CAN pins
 #define CAN_TX_PIN GPIO_NUM_4 // Not used in listen-only mode (dummy pin)
 #define CAN_RX_PIN GPIO_NUM_5
+#define BRAKE_FLUID_WARNING_PIN GPIO_NUM_32
+#define CAN_WAKE_PIN GPIO_NUM_33
+#define BRAKE_PAD_WEAR_PIN GPIO_NUM_25
+#define CAN_WAKE_DIVIDER_SCALE (13.0f / 3.0f)
+#define ADC_REFERENCE_VOLTAGE 3.3f
 
 // Network sync timeout (milliseconds)
 // If no CAN messages received for this duration, network is considered out of sync
@@ -72,6 +77,10 @@ CANParser::CANParser()
     data.warning_oil_temp_sensor_fault = false;
     data.warning_airbag_deactivated = false;
     data.warning_airbag_fault = false;
+    data.warning_brake_fluid_high = false;
+    data.warning_brake_pad_wear_high = false;
+    data.can_wake_line_high = false;
+    data.can_wake_voltage = 0.0f;
     data.seatbelt_driver_fastened = true;
     data.seatbelt_passenger_fastened = true;
     data.passenger_seat_occupied = false;
@@ -105,6 +114,7 @@ CANParser::CANParser()
     // TWAI sync monitoring
     network_synced = false;
     last_sync_check_time = 0;
+    last_can_wake_line_state = false;
 
     // Distance to empty tracking
     data.long_term_avg_consumption = 6.7; // Start with assumed average
@@ -133,6 +143,12 @@ CANParser::CANParser()
 
 void CANParser::begin()
 {
+    pinMode(BRAKE_FLUID_WARNING_PIN, INPUT);
+    pinMode(CAN_WAKE_PIN, INPUT);
+    pinMode(BRAKE_PAD_WEAR_PIN, INPUT);
+    analogReadResolution(12);
+    analogSetPinAttenuation(CAN_WAKE_PIN, ADC_11db);
+
     // Configure CAN timing for 500kbps
     twai_general_config_t g_config = TWAI_GENERAL_CONFIG_DEFAULT(
         CAN_TX_PIN,
@@ -252,6 +268,21 @@ void CANParser::handleCpuFrequencyChange()
 
 void CANParser::update()
 {
+    data.warning_brake_fluid_high = (digitalRead(BRAKE_FLUID_WARNING_PIN) == HIGH);
+    data.warning_brake_pad_wear_high = (digitalRead(BRAKE_PAD_WEAR_PIN) == HIGH);
+
+    int wake_line_raw = analogRead(CAN_WAKE_PIN);
+    float wake_line_voltage = ((float)wake_line_raw / 4095.0f) * ADC_REFERENCE_VOLTAGE;
+    data.can_wake_voltage = wake_line_voltage * CAN_WAKE_DIVIDER_SCALE;
+    data.can_wake_line_high = (digitalRead(CAN_WAKE_PIN) == HIGH);
+
+    if (data.can_wake_line_high && !last_can_wake_line_state)
+    {
+        Serial.println("↗ CAN wake line rising edge detected - reinitializing TWAI");
+        reinitializeTWAI();
+    }
+    last_can_wake_line_state = data.can_wake_line_high;
+
     // Check for network sync loss (no messages for NETWORK_SYNC_TIMEOUT)
     unsigned long now = millis();
 

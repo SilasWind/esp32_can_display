@@ -157,6 +157,8 @@ void DisplayManager::checkTextWarnings(VehicleData &data)
     bool brakeFaultWarning = (data.warning_brake == 1 || data.warning_brake == 3);
     bool handbrakeMovingWarning = data.warning_handbrake && data.speed > 5.0f;
     bool coolantOverheat = (data.coolant_temp > 110.0f);
+    bool brakeFluidWarning = data.warning_brake_fluid_high;
+    bool brakePadWearWarning = data.warning_brake_pad_wear_high;
 
     if (data.warning_oil_pressure && !prev_warning_oil_pressure)
         enqueue(0x26, true, "STOP!\nÖldruck zu niedrig!");
@@ -174,6 +176,10 @@ void DisplayManager::checkTextWarnings(VehicleData &data)
     }
     if (data.warning_washer_fluid && !prev_warning_washer_fluid)
         enqueue(0x2E, false, "Waschwasser\nnachfüllen.");
+    if (brakeFluidWarning && !prev_warning_brake_fluid_high)
+        enqueue(0x28, true, "Bremsflüssigkeit\nprüfen!");
+    if (brakePadWearWarning && !prev_warning_brake_pad_wear_high)
+        enqueue(0x2F, true, "Bremsbelag\nprüfen!");
     if (data.warning_airbag_deactivated && !prev_airbag_deactivated)
         enqueue(0x32, false, "Airbag deaktiviert!");
     if (data.warning_airbag_fault && !prev_airbag_fault)
@@ -243,6 +249,8 @@ void DisplayManager::checkTextWarnings(VehicleData &data)
     syncActiveNotification(0x2B, true, "STOP!\nMotor überhitzt!", coolantOverheat);
     syncLowFuelNotification(data.distance_to_empty, data.warning_low_fuel);
     syncActiveNotification(0x2E, false, "Waschwasser\nnachfüllen.", data.warning_washer_fluid);
+    syncActiveNotification(0x28, true, "Bremsflüssigkeit\nprüfen!", brakeFluidWarning);
+    syncActiveNotification(0x2F, true, "Bremsbelag\nprüfen!", brakePadWearWarning);
     syncActiveNotification(0x21, false, "Tankdeckel prüfen.", data.warning_tde_text);
     syncActiveNotification(0x2C, false, "Motorstörung.", motortextCombined);
     syncActiveNotification(0x2C, false, "Störung im\nKraftstoffsystem.", data.warning_motortext3);
@@ -282,6 +290,8 @@ void DisplayManager::checkTextWarnings(VehicleData &data)
     prev_warning_coolant = data.warning_coolant;
     prev_warning_low_fuel = data.warning_low_fuel;
     prev_warning_washer_fluid = data.warning_washer_fluid;
+    prev_warning_brake_fluid_high = brakeFluidWarning;
+    prev_warning_brake_pad_wear_high = brakePadWearWarning;
     prev_coolant_overheat = coolantOverheat;
     prev_airbag_deactivated = data.warning_airbag_deactivated;
     prev_airbag_fault = data.warning_airbag_fault;
