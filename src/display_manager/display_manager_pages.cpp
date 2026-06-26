@@ -464,8 +464,9 @@ void DisplayManager::drawCenterData(VehicleData &data)
         bool modeChanged = ((int)mode != last_center_mode);
         bool coolantChanged = abs(data.coolant_temp - last_coolant_temp) > 0.5;
         bool oilChanged = abs(data.oil_temp - last_oil_temp) > 0.5;
+        bool batteryChanged = abs(data.can_wake_voltage - last_battery_voltage) > 0.1;
 
-        if (modeChanged || coolantChanged || oilChanged)
+        if (modeChanged || coolantChanged || oilChanged || batteryChanged)
         {
             if (modeChanged)
             {
@@ -477,7 +478,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
                 tft.setTextDatum(TL_DATUM);
             }
 
-            int coolantY = 200;
+            int coolantY = 180;
             if (modeChanged)
             {
                 tft.setFreeFont(ICONS24FONT);
@@ -504,7 +505,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
                 avgSpeedPrint.print(coolantStr);
             }
 
-            int oilY = 320;
+            int oilY = 250;
             if (modeChanged)
             {
                 tft.setFreeFont(ICONS24FONT);
@@ -531,8 +532,36 @@ void DisplayManager::drawCenterData(VehicleData &data)
                 timeDrivenPrint.print(oilStr);
             }
 
+            int batteryY = 320;
+            if (modeChanged)
+            {
+                tft.setFreeFont(ICONS24FONT);
+                tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
+                tft.setCursor(70, batteryY + 4);
+                tft.printf("\u0034");
+            }
+
+            if (modeChanged || batteryChanged)
+            {
+                char batteryStr[20];
+                tft.setFreeFont(FREESANS24FONT);
+
+                if (data.can_wake_voltage <= 0.05)
+                {
+                    sprintf(batteryStr, "-- V");
+                }
+                else
+                {
+                    sprintf(batteryStr, "%.1f V", data.can_wake_voltage);
+                }
+
+                tft.setCursor(130, batteryY);
+                batteryVoltagePrint.print(batteryStr);
+            }
+
             last_coolant_temp = data.coolant_temp;
             last_oil_temp = data.oil_temp;
+            last_battery_voltage = data.can_wake_voltage;
             last_center_mode = (int)mode;
             tft.setTextDatum(TL_DATUM);
         }

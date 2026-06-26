@@ -14,6 +14,7 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
                                    menuTimePrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
                                    avgSpeedPrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
                                    timeDrivenPrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
+                                   batteryVoltagePrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
                                    instantConsumptionPrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG),
                                    avgConsumptionPrint(&tft, COLOR_TEXT_PRIMARY, COLOR_BG)
 {
@@ -53,6 +54,7 @@ DisplayManager::DisplayManager() : tft(TFT_eSPI()),
     last_time_driven = 0;
     last_coolant_temp = -999;
     last_oil_temp = -999;
+    last_battery_voltage = -999;
     last_instant_consumption = -999;
     last_average_consumption = -999;
 
@@ -424,6 +426,7 @@ void DisplayManager::resetDisplayRedrawState()
     last_time_driven = 0;
     last_coolant_temp = -999;
     last_oil_temp = -999;
+    last_battery_voltage = -999;
     last_instant_consumption = -999;
     last_average_consumption = -999;
 }
@@ -508,6 +511,7 @@ void DisplayManager::fillDemoData(VehicleData &data)
     data.outside_temp = 15.0f + 25.0f * sinf(t * (2.0f * (float)M_PI / 30.0f));
     data.coolant_temp = 70.0f + 50.0f * sinf(t * (2.0f * (float)M_PI / 40.0f));
     data.oil_temp = 90.0f + 70.0f * sinf(t * (2.0f * (float)M_PI / 50.0f));
+    data.can_wake_voltage = 12.1f + 0.4f * ((float)(rand() % 100) / 100.0f);
     data.fuel_level = 35.0f + 25.0f * sinf(t * (2.0f * (float)M_PI / 60.0f));
     data.distance_to_empty = 425.0f + 375.0f * sinf(t * (2.0f * (float)M_PI / 60.0f));
     data.distance_to_empty_valid = true;

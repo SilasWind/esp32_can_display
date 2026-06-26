@@ -18,10 +18,10 @@ void ButtonManager::begin()
     pinMode(BTN_CONFIRM, INPUT_PULLUP);
 
     Serial.println("✓ Buttons initialized (active LOW)");
-    Serial.println("  GPIO 25 = SWITCH SCREEN");
-    Serial.println("  GPIO 26 = MENU UP");
-    Serial.println("  GPIO 33 = MENU DOWN");
-    Serial.println("  GPIO 32 = CONFIRM");
+    Serial.println("  GPIO 34 = SWITCH SCREEN");
+    Serial.println("  GPIO 35 = MENU UP");
+    Serial.println("  GPIO 12 = MENU DOWN");
+    Serial.println("  GPIO 14 = CONFIRM");
 }
 
 void ButtonManager::update()

@@ -52,6 +52,7 @@ private:
     FlickerFreePrint<TFT_eSPI> menuTimePrint;           // Flicker-free printing for menu time value
     FlickerFreePrint<TFT_eSPI> avgSpeedPrint;           // Flicker-free printing for average speed
     FlickerFreePrint<TFT_eSPI> timeDrivenPrint;         // Flicker-free printing for time driven
+    FlickerFreePrint<TFT_eSPI> batteryVoltagePrint;     // Flicker-free printing for battery voltage
     FlickerFreePrint<TFT_eSPI> instantConsumptionPrint; // Flicker-free printing for instant consumption
     FlickerFreePrint<TFT_eSPI> avgConsumptionPrint;     // Flicker-free printing for average consumption
 
@@ -113,6 +114,7 @@ private:
     uint32_t last_time_driven;           // Track time driven
     float last_coolant_temp;             // Track coolant temperature
     float last_oil_temp;                 // Track oil temperature
+    float last_battery_voltage;          // Track battery voltage
     float last_instant_consumption;      // Track instant consumption
     float last_average_consumption;      // Track average consumption
 
