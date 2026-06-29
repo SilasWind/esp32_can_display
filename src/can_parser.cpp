@@ -9,14 +9,16 @@
 #define CAN_WAKE_PIN GPIO_NUM_33
 #define BRAKE_PAD_WEAR_PIN GPIO_NUM_25
 #define CAN_WAKE_DIVIDER_SCALE (13.0f / 3.0f)
+#define CAN_WAKE_CALIBRATION_SCALE 1.05879f
+#define CAN_WAKE_CALIBRATION_OFFSET 1.84024f
 #define ADC_REFERENCE_VOLTAGE 3.3f
 
 // Network sync timeout (milliseconds)
 // If no CAN messages received for this duration, network is considered out of sync
 #define NETWORK_SYNC_TIMEOUT 5000
 
-// Delay before surfacing ignition-dependent warnings on the full display
-#define IGNITION_WARNING_DELAY_MS 10000
+// Delay before surfacing an oil sensor fault after the fault bit first appears
+#define OIL_SENSOR_FAULT_DELAY_MS 10000
 
 // Message IDs (hex)
 #define AIRBAG_1_ID 0x050     // 80 decimal, Airbag_1: airbag and seatbelt status
@@ -138,7 +140,7 @@ CANParser::CANParser()
 
     // Power optimization: default to normal message processing rate
     maxMessagesPerUpdate = 32; // Process up to 32 messages per update cycle
-    ignition_on_since = 0;
+    oil_sensor_fault_since = 0;
 }
 
 void CANParser::begin()
@@ -275,7 +277,8 @@ void CANParser::update()
 
     int wake_line_raw = analogRead(CAN_WAKE_PIN);
     float wake_line_voltage = ((float)wake_line_raw / 4095.0f) * ADC_REFERENCE_VOLTAGE;
-    float corrected_voltage = wake_line_voltage * CAN_WAKE_DIVIDER_SCALE * 1.215f;
+    float calculated_voltage = wake_line_voltage * CAN_WAKE_DIVIDER_SCALE;
+    float corrected_voltage = (calculated_voltage * CAN_WAKE_CALIBRATION_SCALE) + CAN_WAKE_CALIBRATION_OFFSET;
     const float battery_hysteresis = 0.05f;
     const unsigned long battery_update_interval_ms = 1000;
 
@@ -742,15 +745,6 @@ void CANParser::parseIgnitionMessage(twai_message_t &msg)
     // ZS1_ZAS_Kl_15: bit 1 (byte 0, bit 1) - Ignition state
     bool ignition_on = (msg.data[0] >> 1) & 0x01;
 
-    if (ignition_on && !data.ignition_on)
-    {
-        ignition_on_since = millis();
-    }
-    else if (!ignition_on)
-    {
-        ignition_on_since = 0;
-    }
-
     data.ignition_on = ignition_on;
 }
 
@@ -764,9 +758,22 @@ void CANParser::parseOilTempMessage(twai_message_t &msg)
     data.oil_temp = raw_temp - 60; // °C
 
     bool raw_sensor_fault = (msg.data[0] >> 4) & 0x01;
-    bool ignition_warning_window_elapsed = data.ignition_on &&
-                                           (millis() - ignition_on_since) > IGNITION_WARNING_DELAY_MS;
-    data.warning_oil_temp_sensor_fault = raw_sensor_fault && ignition_warning_window_elapsed;
+    unsigned long now = millis();
+
+    if (raw_sensor_fault)
+    {
+        if (oil_sensor_fault_since == 0)
+        {
+            oil_sensor_fault_since = now;
+        }
+
+        data.warning_oil_temp_sensor_fault = (now - oil_sensor_fault_since) > OIL_SENSOR_FAULT_DELAY_MS;
+    }
+    else
+    {
+        oil_sensor_fault_since = 0;
+        data.warning_oil_temp_sensor_fault = false;
+    }
 }
 
 void CANParser::parseLowBeamMessage(twai_message_t &msg)

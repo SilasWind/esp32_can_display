@@ -163,8 +163,8 @@ private:
     // Power optimization: adjustable message processing rate
     int maxMessagesPerUpdate;
 
-    // Ignition timing for gating startup-only warnings
-    unsigned long ignition_on_since;
+    // Oil sensor fault timing
+    unsigned long oil_sensor_fault_since;
 
     // Parsing functions for DBC signals
     void parseRPMMessage(twai_message_t &msg);            // Motor_1 (0x280)
