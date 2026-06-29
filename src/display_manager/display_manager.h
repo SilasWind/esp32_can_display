@@ -17,7 +17,7 @@ public:
         Speed,
         Consumption,
         DistanceToEmpty,
-        Temperatures,
+        Sensors,
         AvgSpeedAndTime
     };
 

@@ -152,6 +152,7 @@ private:
     bool network_synced;
     unsigned long last_sync_check_time;
     bool last_can_wake_line_state;
+    unsigned long last_battery_update_ms;
     void reinitializeTWAI();
 
     // CAN message logging

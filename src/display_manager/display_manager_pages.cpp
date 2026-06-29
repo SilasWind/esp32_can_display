@@ -304,7 +304,7 @@ DisplayManager::CenterPage DisplayManager::getCenterPage() const
         CenterPage::Speed,
         CenterPage::Consumption,
         CenterPage::DistanceToEmpty,
-        CenterPage::Temperatures,
+        CenterPage::Sensors,
         CenterPage::AvgSpeedAndTime,
     };
     return kOrder[centerPageIndex % NUM_CENTER_PAGES];
@@ -339,7 +339,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
         label = "Reichweite";
         unit = "km";
         break;
-    case CenterPage::Temperatures:
+    case CenterPage::Sensors:
         break;
     case CenterPage::AvgSpeedAndTime:
         break;
@@ -459,7 +459,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
         return;
     }
 
-    if (mode == CenterPage::Temperatures)
+    if (mode == CenterPage::Sensors)
     {
         bool modeChanged = ((int)mode != last_center_mode);
         bool coolantChanged = abs(data.coolant_temp - last_coolant_temp) > 0.5;
@@ -474,11 +474,11 @@ void DisplayManager::drawCenterData(VehicleData &data)
                 tft.setFreeFont(&__Roboto_Regular14pt8b);
                 tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
                 tft.setTextDatum(TC_DATUM);
-                tft.drawString("Temperaturen", 160, 110);
+                tft.drawString("Sensoren", 160, 110);
                 tft.setTextDatum(TL_DATUM);
             }
 
-            int coolantY = 180;
+            int coolantY = 190;
             if (modeChanged)
             {
                 tft.setFreeFont(ICONS24FONT);
@@ -505,7 +505,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
                 avgSpeedPrint.print(coolantStr);
             }
 
-            int oilY = 250;
+            int oilY = 260;
             if (modeChanged)
             {
                 tft.setFreeFont(ICONS24FONT);
@@ -532,7 +532,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
                 timeDrivenPrint.print(oilStr);
             }
 
-            int batteryY = 320;
+            int batteryY = 330;
             if (modeChanged)
             {
                 tft.setFreeFont(ICONS24FONT);

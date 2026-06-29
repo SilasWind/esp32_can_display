@@ -271,9 +271,26 @@ void CANParser::update()
     data.warning_brake_fluid_high = (digitalRead(BRAKE_FLUID_WARNING_PIN) == HIGH);
     data.warning_brake_pad_wear_high = (digitalRead(BRAKE_PAD_WEAR_PIN) == HIGH);
 
+    unsigned long now = millis();
+
     int wake_line_raw = analogRead(CAN_WAKE_PIN);
     float wake_line_voltage = ((float)wake_line_raw / 4095.0f) * ADC_REFERENCE_VOLTAGE;
-    data.can_wake_voltage = wake_line_voltage * CAN_WAKE_DIVIDER_SCALE;
+    float corrected_voltage = wake_line_voltage * CAN_WAKE_DIVIDER_SCALE * 1.215f;
+    const float battery_hysteresis = 0.05f;
+    const unsigned long battery_update_interval_ms = 1000;
+
+    if (last_battery_update_ms == 0 ||
+        (now - last_battery_update_ms) >= battery_update_interval_ms)
+    {
+        if (last_battery_update_ms == 0 ||
+            abs(corrected_voltage - data.can_wake_voltage) >= battery_hysteresis ||
+            data.can_wake_voltage <= 0.05f)
+        {
+            data.can_wake_voltage = corrected_voltage;
+        }
+        last_battery_update_ms = now;
+    }
+
     data.can_wake_line_high = (digitalRead(CAN_WAKE_PIN) == HIGH);
 
     if (data.can_wake_line_high && !last_can_wake_line_state)
@@ -284,8 +301,6 @@ void CANParser::update()
     last_can_wake_line_state = data.can_wake_line_high;
 
     // Check for network sync loss (no messages for NETWORK_SYNC_TIMEOUT)
-    unsigned long now = millis();
-
     twai_status_info_t twai_status;
     if (twai_get_status_info(&twai_status) == ESP_OK &&
         twai_status.state == TWAI_STATE_BUS_OFF)
