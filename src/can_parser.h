@@ -151,7 +151,7 @@ private:
     // TWAI sync monitoring and recovery
     bool network_synced;
     unsigned long last_sync_check_time;
-    bool last_can_wake_line_state;
+    unsigned long last_can_wake_reinit_time;
     unsigned long last_battery_update_ms;
     void reinitializeTWAI();
 

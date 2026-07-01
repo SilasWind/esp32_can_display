@@ -16,6 +16,7 @@
 // Network sync timeout (milliseconds)
 // If no CAN messages received for this duration, network is considered out of sync
 #define NETWORK_SYNC_TIMEOUT 5000
+#define CAN_WAKE_NO_MESSAGE_TIMEOUT 1000
 
 // Delay before surfacing an oil sensor fault after the fault bit first appears
 #define OIL_SENSOR_FAULT_DELAY_MS 10000
@@ -116,7 +117,7 @@ CANParser::CANParser()
     // TWAI sync monitoring
     network_synced = false;
     last_sync_check_time = 0;
-    last_can_wake_line_state = false;
+    last_can_wake_reinit_time = 0;
 
     // Distance to empty tracking
     data.long_term_avg_consumption = 6.7; // Start with assumed average
@@ -296,14 +297,7 @@ void CANParser::update()
 
     data.can_wake_line_high = (digitalRead(CAN_WAKE_PIN) == HIGH);
 
-    if (data.can_wake_line_high && !last_can_wake_line_state)
-    {
-        Serial.println("↗ CAN wake line rising edge detected - reinitializing TWAI");
-        reinitializeTWAI();
-    }
-    last_can_wake_line_state = data.can_wake_line_high;
-
-    // Check for network sync loss (no messages for NETWORK_SYNC_TIMEOUT)
+    // Check for network sync loss caused by a TWAI fault.
     twai_status_info_t twai_status;
     if (twai_get_status_info(&twai_status) == ESP_OK &&
         twai_status.state == TWAI_STATE_BUS_OFF)
@@ -316,13 +310,20 @@ void CANParser::update()
         return;
     }
 
-    if (network_synced && data.last_can_message_time > 0 &&
-        (now - data.last_can_message_time) > NETWORK_SYNC_TIMEOUT)
+    unsigned long time_since_last_message = data.last_can_message_time > 0
+                                                ? now - data.last_can_message_time
+                                                : now - last_sync_check_time;
+    bool can_messages_stale = time_since_last_message > CAN_WAKE_NO_MESSAGE_TIMEOUT;
+    bool wake_reinit_retry_due = last_can_wake_reinit_time == 0 ||
+                                 (now - last_can_wake_reinit_time) > NETWORK_SYNC_TIMEOUT;
+
+    if (data.can_wake_line_high && can_messages_stale && wake_reinit_retry_due)
     {
-        Serial.println("⚠ CAN network sync lost - reinitializing TWAI");
+        Serial.println("⚠ CAN wake line high with no recent CAN messages - reinitializing TWAI");
         network_synced = false;
         data.data_valid = false; // Show "waiting" state on display instead of stale values
         reinitializeTWAI();
+        last_can_wake_reinit_time = now;
         last_sync_check_time = now;
         return; // Skip this update cycle to allow reinitialization
     }
@@ -340,6 +341,7 @@ void CANParser::update()
         messages_processed++;
         data.data_valid = true;
         data.last_can_message_time = millis(); // Track CAN bus activity
+        last_can_wake_reinit_time = 0;
 
         // Mark network as synced when receiving messages
         if (!network_synced)
