@@ -760,6 +760,13 @@ void CANParser::parseOilTempMessage(twai_message_t &msg)
     bool raw_sensor_fault = (msg.data[0] >> 4) & 0x01;
     unsigned long now = millis();
 
+    if (!data.ignition_on)
+    {
+        oil_sensor_fault_since = 0;
+        data.warning_oil_temp_sensor_fault = false;
+        return;
+    }
+
     if (raw_sensor_fault)
     {
         if (oil_sensor_fault_since == 0)
