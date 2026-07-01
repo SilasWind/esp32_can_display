@@ -1,24 +1,28 @@
-# ESP32 CAN Display
+# PQ35 Instrument Cluster Display
 
-ESP32-based secondary vehicle display firmware built with PlatformIO and Arduino.
+This project aims to replace the display in Volkswagen vehicles based on the PQ35 platform.
 
-The project reads vehicle state from the CAN bus and renders a portrait-mode TFT dashboard with:
+I developed this project to work with my 2008 Mk5 Golf with a large display, so installing it into other cars of the same platform might require some modification.
 
-- ignition-aware display modes
+The display offers the following features:
+
 - center-page data views for speed, fuel, temperature, and trip data
 - door and hatch visualization overlays
 - warning and notification handling
 - persistent day and night brightness settings
 - steering-wheel-button-driven menu navigation
+- low power consumption
 
-## Hardware And Software Stack
+## Hardware used
 
-- ESP32 Dev Module
-- Arduino framework via PlatformIO
-- TFT_eSPI for display rendering
-- FlickerFreePrint for low-flicker text updates
-- PNGdec for the vehicle visualization overlays
-- Preferences for persistent settings storage
+- ESP32 Dev Module (I used a WROOM-32 Module)
+- 3.5" ILI9488 SPI Display
+- Buck converter to power the ESP32 from 12V
+- SN65HVD230 CAN Transceiver module
+- Voltage dividers for data and can wake lines
+- Lots of hot glue :)
+
+## Wiring
 
 ## Build
 
