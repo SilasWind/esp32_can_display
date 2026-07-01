@@ -12,6 +12,7 @@
 #define CAN_WAKE_CALIBRATION_SCALE 1.05879f
 #define CAN_WAKE_CALIBRATION_OFFSET 1.84024f
 #define ADC_REFERENCE_VOLTAGE 3.3f
+#define CAN_WAKE_HIGH_THRESHOLD_VOLTAGE 8.0f
 
 // Network sync timeout (milliseconds)
 // If no CAN messages received for this duration, network is considered out of sync
@@ -295,7 +296,9 @@ void CANParser::update()
         last_battery_update_ms = now;
     }
 
-    data.can_wake_line_high = (digitalRead(CAN_WAKE_PIN) == HIGH);
+    // Use the ADC-derived line voltage instead of digitalRead() so wake detection
+    // matches the divided battery feed on this analog-only path.
+    data.can_wake_line_high = (calculated_voltage >= CAN_WAKE_HIGH_THRESHOLD_VOLTAGE);
 
     // Check for network sync loss caused by a TWAI fault.
     twai_status_info_t twai_status;
