@@ -19,7 +19,10 @@ The display offers the following features:
 - steering-wheel-button-driven menu navigation
 - low power consumption through clock speed reduction
 
-## Images (TODO)
+## Images
+
+<img width="500" height="350" alt="base screen" src="https://github.com/user-attachments/assets/9567af22-b180-45aa-bc55-984b3ad02024" />
+<img width="500" height="350" alt="warning" src="https://github.com/user-attachments/assets/5925ed48-da3c-47ed-b31a-25184cd216b1" />
 
 ## Hardware used
 
@@ -38,9 +41,21 @@ The display offers the following features:
  1. Remove the instrument cluster from your car. This is different from car to car, so you'll need to look up instructions online.
  2. Disassemble the cluster. Again, there will be instructions for your cluster online. You'll need to remove the needles for fuel and coolant temp (or boost), but you can leave the rest in place.
  3. To make space for the display, the white plastic shroud around the fuel and temp gauge will need to be cut down at the top.
- 4. Connect the wires according to the [wiring section](#wiring). Run the wires from the screen to the ESP32 using this hole in the board and this hole in the mount.
+ 4. Connect the wires according to the [wiring section](#wiring). Run the wires from the screen to the ESP32 using this hole in the board:
+    
+<img width="350" height="500" alt="display board" src="https://github.com/user-attachments/assets/c2cb08e0-7869-40a3-8109-dd73663e303e" />
+
+ and this hole in the mount.
+ 
+<img width="400" height="500" alt="image" src="https://github.com/user-attachments/assets/04bf4fdb-b615-454f-976f-ee3f8d6c646d" />
+
  5. Mount the screen to the board using the existing mounting holes. 
  6. Put it all back together and install the cluster back in the car.
+
+Here is what my rats' nest looks like:
+
+<img width="500" height="350" alt="rats nest" src="https://github.com/user-attachments/assets/71f85645-0e6c-4e2a-a198-87137585f82b" />
+
 
 ### Software
 
