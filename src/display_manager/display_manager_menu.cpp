@@ -40,22 +40,7 @@ void DisplayManager::toggleMenu()
 {
     if (notificationsActive)
     {
-        notificationsActive = false;
-        menuActive = true;
-        menuSelection = 0;
-        adjustingValue = false;
-        adjustingTimeField = 0;
-        unsigned long seconds = (millis() + timeSetMillis) / 1000;
-        tempHours = (seconds / 3600) % 24;
-        tempMinutes = (seconds / 60) % 60;
-        lastMenuSelection = -1;
-        lastAdjustingValue = !adjustingValue;
-        lastAdjustingTimeField = -1;
-        lastTempHours = -1;
-        lastTempMinutes = -1;
-        lastBrightnessMenu = -1;
-        menuNeedsRedraw = true;
-        clearScreen();
+        openMenu();
     }
     else if (menuActive)
     {
@@ -78,23 +63,29 @@ void DisplayManager::toggleMenu()
         }
         else
         {
-            menuActive = true;
-            menuSelection = 0;
-            adjustingValue = false;
-            adjustingTimeField = 0;
-            unsigned long seconds = (millis() + timeSetMillis) / 1000;
-            tempHours = (seconds / 3600) % 24;
-            tempMinutes = (seconds / 60) % 60;
-            lastMenuSelection = -1;
-            lastAdjustingValue = !adjustingValue;
-            lastAdjustingTimeField = -1;
-            lastTempHours = -1;
-            lastTempMinutes = -1;
-            lastBrightnessMenu = -1;
-            menuNeedsRedraw = true;
-            clearScreen();
+            openMenu();
         }
     }
+}
+
+void DisplayManager::openMenu()
+{
+    notificationsActive = false;
+    menuActive = true;
+    menuSelection = 0;
+    adjustingValue = false;
+    adjustingTimeField = 0;
+    unsigned long seconds = (millis() + timeSetMillis) / 1000;
+    tempHours = (seconds / 3600) % 24;
+    tempMinutes = (seconds / 60) % 60;
+    lastMenuSelection = -1;
+    lastAdjustingValue = !adjustingValue;
+    lastAdjustingTimeField = -1;
+    lastTempHours = -1;
+    lastTempMinutes = -1;
+    lastBrightnessMenu = -1;
+    menuNeedsRedraw = true;
+    clearScreen();
 }
 
 void DisplayManager::menuUp()
@@ -204,6 +195,12 @@ void DisplayManager::menuConfirm()
 
     if (!adjustingValue)
     {
+        if (menuSelection == 3)
+        {
+            toggleMenu();
+            return;
+        }
+
         adjustingValue = true;
 
         if (menuSelection == 2)
@@ -343,6 +340,11 @@ void DisplayManager::drawMenu()
                     tft.drawFastHLine(minsFieldX, underlineY, fieldW, activeColor);
                 }
             }
+        }
+        else if (idx == 3)
+        {
+            tft.setCursor(listX + 12, y + 28);
+            tft.print("Zurück");
         }
     };
 

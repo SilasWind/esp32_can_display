@@ -63,8 +63,8 @@ private:
 
     // Menu system
     bool menuActive;
-    int menuSelection; // 0=Day Brightness, 1=Night Brightness, 2=Set Time
-    const int NUM_MENU_ITEMS = 3;
+    int menuSelection; // 0=Day Brightness, 1=Night Brightness, 2=Set Time, 3=Return to data
+    const int NUM_MENU_ITEMS = 4;
     bool adjustingValue;    // True when adjusting brightness or time
     int adjustingTimeField; // 0=hours, 1=minutes
     int tempHours;          // Temporary storage when setting time
@@ -259,6 +259,7 @@ public:
 
     // Menu control
     void toggleMenu();  // Enter/exit menu
+    void openMenu();    // Open the settings menu, bypassing notifications
     void menuUp();      // Navigate up or increase value
     void menuDown();    // Navigate down or decrease value
     void menuConfirm(); // Select item or confirm value
