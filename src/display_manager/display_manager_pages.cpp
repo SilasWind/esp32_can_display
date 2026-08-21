@@ -475,6 +475,10 @@ void DisplayManager::drawCenterData(VehicleData &data)
                 tft.setTextColor(COLOR_TEXT_PRIMARY, COLOR_BG);
                 tft.setTextDatum(TC_DATUM);
                 tft.drawString("Sensoren", 160, 110);
+
+                tft.setFreeFont(ROBOTO14FONT);
+                tft.setTextColor(COLOR_TEXT_MUTED, COLOR_BG);
+                tft.drawString("OK: Einstellungen", 160, 372);
                 tft.setTextDatum(TL_DATUM);
             }
 

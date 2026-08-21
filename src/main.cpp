@@ -45,11 +45,6 @@ bool okLongPressHandled = false;
 bool okShortPressHandled = false;
 const unsigned long OK_LONG_PRESS_MS = 2000; // 2 seconds
 
-// Five discrete OK presses within this interval open the settings menu.
-uint8_t okPressCount = 0;
-unsigned long firstOkPressTime = 0;
-const unsigned long OK_MENU_PRESS_WINDOW_MS = 3000;
-
 void setup()
 {
     Serial.begin(115200);
@@ -162,38 +157,10 @@ void loop()
         lastSteeringButton = data.steering_button;
         lastButtonTime = currentTime;
 
-        // Handle steering wheel button actions
-        bool openedMenuWithOk = false;
-        if (!display.isMenuActive() && data.steering_button == SW_BTN_OK)
-        {
-            if (okPressCount == 0 || (currentTime - firstOkPressTime) > OK_MENU_PRESS_WINDOW_MS)
-            {
-                okPressCount = 1;
-                firstOkPressTime = currentTime;
-            }
-            else
-            {
-                okPressCount++;
-            }
-
-            if (okPressCount == 5)
-            {
-                display.openMenu();
-                openedMenuWithOk = true;
-                okPressCount = 0;
-                firstOkPressTime = 0;
-                Serial.println("Steering: OK x5 → Open menu");
-            }
-        }
-
         if (data.steering_button == SW_BTN_CHANGE_SCREEN)
         {
             display.toggleMenu();
             Serial.println("Steering: CHANGE_SCREEN → Toggle menu");
-        }
-        else if (openedMenuWithOk)
-        {
-            // The fifth OK press opened the menu; do not also confirm its first item.
         }
         else if (display.isMenuActive())
         {
@@ -254,6 +221,11 @@ void loop()
             {
                 display.dismissDoorVisualization();
                 Serial.println("Steering: OK → Dismiss door visualization");
+            }
+            else if (display.getCenterDataMode() == DisplayManager::CenterPage::Sensors)
+            {
+                display.openMenu();
+                Serial.println("Steering: OK → Open menu");
             }
             else
             {
@@ -331,7 +303,11 @@ void loop()
 
             if (buttons.isConfirmPressed())
             {
-                Serial.println("GPIO: CONFIRM pressed (not assigned in normal mode)");
+                if (display.getCenterDataMode() == DisplayManager::CenterPage::Sensors)
+                {
+                    display.openMenu();
+                    Serial.println("GPIO: CONFIRM → Open menu");
+                }
             }
         }
     }
