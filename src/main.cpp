@@ -215,7 +215,8 @@ void loop()
             }
             else if (display.isNotificationsActive())
             {
-                // OK does nothing on the notifications screen; CHANGE_SCREEN advances to menu
+                display.closeNotifications();
+                Serial.println("Steering: OK → Return to data");
             }
             else if (display.isDoorVisualizationActive())
             {
@@ -246,16 +247,26 @@ void loop()
         okButtonPressTime = currentTime;
     }
 
-    // Handle OK long press (2 seconds) for trip reset
+    // Handle OK long press (2 seconds) for notifications or trip reset
     if (data.steering_button == SW_BTN_OK &&
         okButtonPressTime > 0 &&
         !okLongPressHandled &&
         (currentTime - okButtonPressTime) >= OK_LONG_PRESS_MS)
     {
-        canParser.resetTrip(display.getSelectedTrip());
+        if (!display.isMenuActive() &&
+            !display.isNotificationsActive() &&
+            display.getCenterDataMode() == DisplayManager::CenterPage::Sensors &&
+            display.openNotifications())
+        {
+            Serial.println("Steering: OK long press → Open notifications");
+        }
+        else
+        {
+            canParser.resetTrip(display.getSelectedTrip());
+            Serial.printf("Steering: OK long press (2s) → Trip %d reset!\n", display.getSelectedTrip());
+        }
         okLongPressHandled = true;
         okShortPressHandled = true; // Prevent short press from triggering on release
-        Serial.printf("Steering: OK long press (2s) → Trip %d reset!\n", display.getSelectedTrip());
     }
 
 #ifdef DEBUG_MODE

@@ -277,6 +277,8 @@ public:
     bool isTextWarningActive() const { return twqCount > 0; }
 
     // Notifications screen
+    bool openNotifications();
+    void closeNotifications();
     bool isNotificationsActive() const { return notificationsActive; }
 
     // Door visualization dismiss

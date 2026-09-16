@@ -68,6 +68,31 @@ void DisplayManager::toggleMenu()
     }
 }
 
+bool DisplayManager::openNotifications()
+{
+    if (notifLogCount == 0)
+        return false;
+
+    menuActive = false;
+    notificationsActive = true;
+    notifViewIndex = 0;
+    lastNotifViewIndex = -1;
+    clearScreen();
+    return true;
+}
+
+void DisplayManager::closeNotifications()
+{
+    if (!notificationsActive)
+        return;
+
+    notificationsActive = false;
+    clearScreen();
+    drawStaticElements();
+    resetDisplayRedrawState();
+    resetWarningRedrawState();
+}
+
 void DisplayManager::openMenu()
 {
     notificationsActive = false;
@@ -344,7 +369,7 @@ void DisplayManager::drawMenu()
         else if (idx == 3)
         {
             tft.setCursor(listX + 12, y + 28);
-            tft.print("Zurück");
+            tft.print("Zur Datenansicht");
         }
     };
 

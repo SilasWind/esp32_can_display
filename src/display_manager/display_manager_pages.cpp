@@ -478,7 +478,7 @@ void DisplayManager::drawCenterData(VehicleData &data)
 
                 tft.setFreeFont(ROBOTO14FONT);
                 tft.setTextColor(COLOR_TEXT_MUTED, COLOR_BG);
-                tft.drawString("OK: Einstellungen", 160, 372);
+                tft.drawString("OK: Einst. | OK lang: Hinweise", 160, 372);
                 tft.setTextDatum(TL_DATUM);
             }
 
