@@ -178,6 +178,7 @@ void loop()
             else if (data.steering_button == SW_BTN_OK)
             {
                 display.menuConfirm();
+                okShortPressHandled = true;
                 Serial.println("Steering: OK → Confirm");
             }
         }

@@ -302,10 +302,10 @@ DisplayManager::CenterPage DisplayManager::getCenterPage() const
 {
     static constexpr CenterPage kOrder[NUM_CENTER_PAGES] = {
         CenterPage::Speed,
-        CenterPage::Consumption,
         CenterPage::DistanceToEmpty,
-        CenterPage::Sensors,
+        CenterPage::Consumption,
         CenterPage::AvgSpeedAndTime,
+        CenterPage::Sensors,
     };
     return kOrder[centerPageIndex % NUM_CENTER_PAGES];
 }
@@ -478,7 +478,8 @@ void DisplayManager::drawCenterData(VehicleData &data)
 
                 tft.setFreeFont(ROBOTO14FONT);
                 tft.setTextColor(COLOR_TEXT_MUTED, COLOR_BG);
-                tft.drawString("OK: Einst. | OK lang: Hinweise", 160, 372);
+                tft.drawString("OK: Einstellungen", 160, 327);
+                tft.drawString("OK lang: Hinweise", 160, 351);
                 tft.setTextDatum(TL_DATUM);
             }
 
