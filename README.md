@@ -45,11 +45,12 @@ The display offers the following features:
 3.  To make space for the display, the white plastic shroud around the fuel and temp gauge will need to be cut down at the top.
 4.  Connect the wires according to the [wiring section](#wiring). Run the wires from the screen to the ESP32 using this hole in the board:
 
-<img width="350" height="500" alt="display board" src="https://github.com/user-attachments/assets/c2cb08e0-7869-40a3-8109-dd73663e303e" />
+<img width="330" height="300" alt="display board with hole marked" src="https://github.com/user-attachments/assets/b00eedf4-1bfe-4f8e-90cf-20d8b10682c3" />
+
 
 and this hole in the mount.
 
-<img width="400" height="500" alt="image" src="https://github.com/user-attachments/assets/04bf4fdb-b615-454f-976f-ee3f8d6c646d" />
+<img width="400" height="500" alt="screen_holder" src="https://github.com/user-attachments/assets/eab82a7f-c637-4f48-bdc9-7d0896495cb3" />
 
 5.  Mount the screen to the board using the existing mounting holes.
 6.  Put it all back together and install the cluster back in the car.
